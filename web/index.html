@@ -1,0 +1,874 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cargo Securement Intelligence</title>
+<meta name="claude:search" content="Cargo Securement Intelligence: a container load securement calculator after the CTU Code. Enter route and cargo, get TY-GARD bands, dunnage bags, wall-strength and load-plan checks, a 3D load diagram, a comparison of securement methods and a PDF report. Navy and orange, desktop and phone layout.">
+<meta name="theme-color" content="#002B55">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cargo Securement">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<style>
+/* Cargo Securement 2.3 – layout from the Securement_Calculator_redesign deck (27 Oct 2026): white page, beige panel frames,
+   navy text and meters, five KPI tiles under the header, eight tabs; every tab is a grid of panels (no sidebar). */
+/* Cargo Securement 2.4 – palette (29 Oct 2026), aligned with the Prospect Account Assessment dashboard:
+   purple #002B55, violet #437A83, gold #B85A00, light gold #E0C6A0, greys #5E5E5E / #7D7D7D; Barlow Condensed + IBM Plex. */
+/* Cargo Securement 2.5 – deck palette (9 Nov 2026): white page, hairlines #D9D9D9, purple #002B55 for headings and the active state,
+   violet #437A83 for key figures, lavender #E8EEF5 table headers, text #202020 / #6B6B70; no gold rules or solid purple bands. Colours only. */
+:root{
+  color-scheme:light;
+  --navy:#002B55; --purple:#002B55; --violet:#437A83; --gold:#B85A00; --lgold:#E0C6A0;
+  --beige:#E8EEF5; --cyan:#437A83; --grey:#6B6B70; --grey-2:#6B6B70; --grey-bg:#FAFAFA; --lblue:#E8EEF5; --dblue:#C5D3E3; --sand:#FAFAFA;
+  --bg:#FFFFFF; --surface:#ffffff; --surface-2:#FFFFFF; --tile:#FAFAFA; --ink:#202020; --muted:#6B6B70; --line:#D9D9D9; --line-2:#EDEDED; --beige-soft:#E8EEF5;
+  --title:#002B55; --sub:#437A83; --product:#002B55; --field-ink:#202020;
+  --lower:#E8EEF5; --lower-ink:#002B55; --upper:#C5D3E3; --upper-ink:#002B55; --bar:#437A83; --bar-edge:#002B55; --bar-2:#C5D3E3; --track:#ffffff; --button:#FAFAFA;
+  --good:#2E7D32; --crit:#C00000; --good-ink:#2E7D32; --crit-ink:#C00000; --chk-ink:#8A6D1F;
+  --font-display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --font-body:"IBM Plex Sans",Arial,system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0}
+body{background:var(--bg); color:var(--ink); font-family:var(--font-body); font-size:13px; line-height:1.4}
+.wrap{max-width:1480px; margin:0 auto; padding:0 16px 40px}
+.num{font-variant-numeric:tabular-nums}
+h1,h2,h3,h4{font-family:var(--font-display); text-wrap:balance}
+
+/* ---------- header: logo left, saved calculations and files right ---------- */
+header.top{display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:10px 24px; padding:14px 0 10px; border-bottom:1px solid var(--line)}
+.brand{display:grid; gap:3px; justify-items:start; min-width:0}
+.brand img.logo{height:78px; width:auto; display:block}
+.brand img.tag{height:9px; width:auto; display:block; max-width:48vw; opacity:.85}
+.hdr-right{display:grid; gap:6px; justify-items:end; margin-left:auto; padding-top:2px}
+.hdr-row{display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end}
+.hdr-row select{width:290px; max-width:56vw}
+.hdr-row .btn{min-width:84px}
+.hdr-row .units{margin-right:6px}
+.scenario{display:none}
+
+/* ---------- buttons and fields ---------- */
+.btn{font:inherit; font-size:12.5px; font-weight:600; border:1px solid var(--line); background:#fff; color:var(--navy); border-radius:4px; padding:0 12px; height:26px; line-height:1; cursor:pointer; white-space:nowrap}
+.btn:hover{border-color:var(--navy)}
+.btn:disabled{opacity:.5; cursor:default}
+.btn.primary{background:var(--navy); border-color:var(--navy); color:#fff}
+.btn.ghost{background:#fff; color:var(--grey-2); border-color:var(--line); font-weight:600}
+.btn.sm{height:22px; font-size:11.5px; padding:0 10px}
+.btn.info{padding:0; width:30px; flex:0 0 30px; height:26px; font-size:11px; font-style:italic; font-family:Georgia,serif; font-weight:700}
+select,input[type=number],input[type=text]{width:100%; font:inherit; font-size:12.5px; color:var(--field-ink); background:var(--surface-2); border:1px solid var(--line); border-radius:4px; padding:2px 8px; min-width:0; height:26px}
+input::placeholder{color:#9A9A9A}
+select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--cyan); outline-offset:1px}
+.f{display:grid; gap:2px; min-width:0}
+.f > label, .qlabel{font-size:11px; font-family:var(--font-display); text-transform:uppercase; letter-spacing:.08em; font-weight:600; color:var(--violet)}
+.sel-row{display:flex; gap:6px; min-width:0}
+.sel-row select{flex:1 1 auto}
+.two{display:grid; grid-template-columns:1fr 1fr; gap:6px}
+.fields{display:grid; gap:7px; min-width:0; align-content:start}
+.ctu-toggles{display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:4px}
+.ctu-toggles .toggle{padding:0 8px; font-size:11px; height:20px}
+.ctu-toggles .toggle:has(input:disabled){opacity:.4}
+.ctu-toggles #ctu-name{margin-left:auto; color:var(--grey); font-size:11px}
+.toggle{display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--navy); cursor:pointer; padding:0 10px; height:22px; border:1px solid var(--line); border-radius:999px; background:#fff}
+.toggle:has(input:checked){background:var(--lblue); border-color:var(--navy)}
+.toggle input{accent-color:var(--navy); width:12px; height:12px; margin:0}
+.yn-row{display:flex; gap:16px; flex-wrap:wrap; align-items:end}
+.yn{display:inline-flex; gap:3px}
+.yn input{position:absolute; opacity:0; width:1px; height:1px}
+.yn label{font-size:11.5px; font-weight:700; color:var(--grey-2); padding:0 8px; height:22px; line-height:20px; min-width:34px; text-align:center; border:1px solid var(--line); border-radius:4px; cursor:pointer; background:#fff}
+.yn input:checked + label{background:var(--navy); border-color:var(--navy); color:#fff}
+.yn input:focus-visible + label{outline:2px solid var(--cyan); outline-offset:-2px}
+.yn.units label{height:26px; line-height:24px; min-width:64px; font-size:12.5px}
+.seg{display:inline-flex; border:1px solid var(--line); border-radius:4px; overflow:hidden; height:26px}
+.seg button{font:inherit; font-size:12px; font-weight:700; border:0; background:#fff; color:var(--grey); padding:0 14px; cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--navy); color:#fff}
+
+/* ---------- KPI strip: five tiles ---------- */
+.kpis{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; margin-top:12px}
+@media (max-width:1100px){ .kpis{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:700px){ .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} }
+.kpi{border:1px solid var(--line); border-radius:8px; padding:8px 12px 9px; display:flex; flex-direction:column; gap:1px; background:var(--tile); min-width:0}
+.kpi .kh{display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 8px}
+.kpi .label{font-family:var(--font-display); text-transform:uppercase; letter-spacing:.07em; font-weight:600; color:var(--violet); font-size:12.5px; padding-top:1px; white-space:nowrap}
+.kpi .big{margin-left:auto; font-family:var(--font-mono); font-weight:500; color:var(--violet); font-size:14.5px; line-height:1.15; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+.kpi .big.two{font-size:12.5px}
+.kpi .kh .pill{margin-left:4px; flex:0 0 auto}
+.kpi .meta{font-size:11.5px; color:var(--grey); margin-top:auto; display:grid; gap:1px}
+.kpi .meta .row{display:flex; justify-content:space-between; gap:10px; min-width:0}
+.kpi .meta .row span:last-child{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+.kpi .meta .row span:first-child{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.kpi .meta .pct{text-align:right; font-weight:700; color:var(--navy)}
+.meter{height:9px; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; overflow:hidden; margin:2px 0 1px}
+.meter > i{display:block; height:100%; background:var(--violet); border-radius:4px}
+
+/* ---------- tabs: beige, the active one navy and larger; REPORT on the right ---------- */
+.tabbar{display:flex; align-items:flex-end; gap:0; flex-wrap:wrap; margin-top:14px; border-bottom:1px solid var(--line); padding-bottom:0}
+.tabbar .grp{display:flex; flex-wrap:wrap; gap:2px; align-items:flex-end}
+.tabbar .grp.right{margin-left:auto}
+.tabbtn{background:transparent; border:0; padding:9px 14px 7px; font-family:var(--font-display); font-size:15px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--grey-2); cursor:pointer; display:inline-flex; align-items:center; gap:6px; line-height:1; border-radius:6px 6px 0 0}
+.tabbtn:hover{color:var(--navy); background:var(--surface)}
+.tabbtn.on{color:#fff; background:var(--navy); font-size:15px}
+.tabbtn i{width:7px; height:7px; border-radius:50%; background:var(--crit); display:none}
+.tabbtn.on i{background:#fff}
+.tabbtn.nok i{display:inline-block}
+.tabpane{padding-top:14px; display:grid; gap:14px}
+.pane-sub{font-size:12px; color:var(--grey); margin:0}
+
+/* control row at the top of a tab (dunnage bag, vehicle) */
+.ctl-row{display:flex; flex-wrap:wrap; gap:10px 18px; align-items:end}
+.ctl-row .f{flex:0 1 300px; min-width:200px}
+.ctl-row .f > label{color:var(--grey)}
+
+/* ---------- panels ---------- */
+.panel{border:1px solid var(--line); border-radius:8px; padding:10px 16px 14px; min-width:0; background:var(--tile)}
+.panel > h3{margin:0 0 8px; font-size:17px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--navy); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 10px}
+.panel > h3 .num{font-size:12px; color:var(--grey); font-weight:400}
+.panel > h3 .pill, .panel > h3 .legend, .panel > h3 .btn{font-weight:700}
+.panel > h3 .legend{font-weight:400; margin:0}
+.panel > h3 .right{margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.panel.soft{background:var(--lblue); border-color:var(--line)}
+.stack{display:grid; gap:12px; align-content:start; min-width:0}
+.sub{min-width:0}
+.sub-h{margin:0 0 6px; font-family:var(--font-display); font-size:13px; font-weight:700; letter-spacing:.06em; color:var(--violet); text-transform:uppercase; display:flex; justify-content:space-between; gap:10px; align-items:baseline}
+.sub-h .num{font-size:12px; font-weight:400; color:var(--grey); text-transform:none}
+.grid2{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+.grid2.subs{gap:12px 28px}
+.grid3{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px}
+@media (max-width:900px){ .grid2,.grid3{grid-template-columns:minmax(0,1fr)} }
+dl.kv{display:grid; grid-template-columns:1fr auto; gap:3px 14px; margin:0; font-size:12.5px}
+dl.kv dt{color:var(--navy)} dl.kv dd{margin:0; text-align:right; font-variant-numeric:tabular-nums; color:var(--navy)}
+dl.kv .em{font-weight:700}
+dl.kv.lined{border-bottom:1px solid var(--line); padding-bottom:6px}
+.small{font-size:11.5px; color:var(--grey)}
+.notice{background:var(--surface-2); border:1px dashed var(--line); border-radius:6px; padding:12px 14px; color:var(--grey-2); font-size:13px}
+.warn{display:flex; gap:10px; align-items:flex-start; border:1px solid var(--crit); border-left:5px solid var(--crit); border-radius:6px; padding:8px 12px; font-size:13px; background:#fff}
+.warn strong{color:var(--crit-ink)}
+#warnings{display:none}
+details.panel summary{cursor:pointer; font-family:var(--font-display); font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--navy); font-size:14px}
+.foot{font-size:11.5px; color:var(--grey); margin:10px 0 0; font-style:italic}
+.govern{font-size:12px; font-weight:700; color:var(--navy); text-transform:uppercase; margin:2px 0 8px}
+.govern span{font-weight:400; text-transform:none}
+
+/* pills */
+.pill{display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700; padding:1px 10px 1px 7px; border-radius:999px; border:1.5px solid currentColor; white-space:nowrap; background:#fff; line-height:1.3}
+.pill.ok{color:var(--good-ink); background:#E8F3EA} .pill.nok{color:var(--crit-ink); background:#FBE9E9} .pill.chk{color:var(--chk-ink)} .pill.off{color:var(--grey)}
+.pill::before{content:""; width:8px; height:8px; border-radius:50%; background:currentColor}
+.pill.nok::before{border-radius:1px; transform:rotate(45deg)}
+.pill.chk::before{border-radius:2px}
+
+/* bars */
+.capbar{position:relative; height:10px; background:var(--surface-2); border:1px solid var(--line); border-radius:6px; margin:3px 0 2px; overflow:hidden}
+.capbar > i{position:absolute; inset:0 auto 0 0; background:var(--violet); border-radius:5px}
+.capbar.over > i{background:var(--crit)}
+.check{display:grid; gap:2px; margin-top:6px}
+.check .row{display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--navy)}
+.barrow{display:grid; gap:2px; margin:6px 0 8px}
+.barrow .bl{display:flex; justify-content:space-between; font-size:12.5px; color:var(--navy)}
+.barrow .bl b{font-variant-numeric:tabular-nums}
+.barrow .bs{font-size:11.5px; color:var(--grey)}
+
+/* ---------- Data input tab ---------- */
+.input-grid{display:grid; grid-template-columns:minmax(0,1.42fr) minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:start}
+.input-grid #route-panel{grid-column:1/3}
+@media (max-width:1150px){ .input-grid{grid-template-columns:repeat(2,minmax(0,1fr))} .input-grid #route-panel{grid-column:1/-1} }
+@media (max-width:760px){ .input-grid{grid-template-columns:minmax(0,1fr)} .input-grid #route-panel{grid-column:auto} }
+.route-cols{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px 20px}
+@media (max-width:760px){ .route-cols{grid-template-columns:minmax(0,1fr)} }
+.cargo-top{display:flex; gap:12px; align-items:end; flex-wrap:wrap; margin-bottom:8px}
+.cargo-top .f{flex:1 1 180px}
+.cargo-top .f.floor-f{flex:0 1 110px}
+table.cargo{width:100%; border-collapse:collapse; font-size:12px}
+table.cargo th{font-weight:600; color:var(--navy); background:var(--lblue); text-align:left; font-size:11px; padding:0 3px 3px}
+table.cargo td{padding:2px 3px}
+table.cargo td:first-child{color:var(--navy); font-size:12px; width:30px; text-align:right; padding-right:8px}
+table.cargo input[type=number]{height:24px; padding:2px 6px; -moz-appearance:textfield; text-align:right}
+table.cargo input[type=number]::-webkit-outer-spin-button, table.cargo input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none; margin:0}
+table.cargo input[type=checkbox]{accent-color:var(--navy); width:15px; height:15px}
+.fl-col{display:none}
+body.fl .fl-col{display:table-cell}
+body.fl .pallet-only{display:none!important}
+.vlist{list-style:none; margin:0; padding:0; display:grid; gap:6px; font-size:12.5px; color:var(--navy)}
+.vlist li{display:flex; gap:8px; align-items:flex-start}
+.vlist li::before{content:"✔"; color:var(--good-ink); font-weight:700; flex:0 0 14px}
+.vlist li.nok::before{content:"✘"; color:var(--crit-ink)}
+.vlist li.chk::before{content:"⚠"; color:var(--chk-ink)}
+.vlist li.off::before{content:"•"; color:var(--grey)}
+.vlist li.sub{padding-left:22px; color:var(--grey)}
+.vlist li.sub::before{content:"→"; color:var(--grey)}
+.rules h4{margin:0 0 6px; font-size:13px; color:var(--navy)}
+.rules ul{margin:0; padding-left:14px; display:grid; gap:4px; font-size:12px; color:var(--grey)}
+.rules li b{color:var(--navy); font-weight:600}
+.preview{display:grid; gap:8px}
+.preview .sheet{border:1px solid var(--line); border-radius:4px; padding:6px 8px; background:#fff}
+
+/* ---------- Load plan tab ---------- */
+.plan-grid{display:grid; grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr); gap:12px; align-items:start}
+@media (max-width:1000px){ .plan-grid{grid-template-columns:minmax(0,1fr)} }
+.plan-ctl{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-left:auto}
+.slider-pill{display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:999px; padding:0 10px; height:24px; font-size:11.5px; color:var(--navy); background:#fff}
+.slider-pill b{font-weight:700; margin-right:auto}
+.slider-pill input[type=range]{width:120px; accent-color:var(--navy); margin:0}
+.slider-pill .small{font-size:11px}
+.toggles{display:flex; gap:6px; flex-wrap:wrap}
+.legend{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:11.5px; color:var(--navy); align-items:center; margin-top:6px}
+.legend span{display:inline-flex; align-items:center; gap:6px}
+.sw{width:20px; height:11px; border-radius:2px; display:inline-block; border:1px solid rgba(0,0,0,.15)}
+.scroll{overflow-x:auto}
+svg text{font-family:var(--font-body); fill:var(--ink)}
+svg .muted{fill:var(--grey)}
+svg .mono{font-variant-numeric:tabular-nums}
+.splitbar{display:flex; height:16px; border-radius:8px; overflow:hidden; margin:6px 0 4px; border:1px solid var(--line); background:#fff}
+.splitbar i{display:block; font-style:normal; font-size:0; background:var(--violet)}
+.splitbar i + i{background:#fff}
+.splitlbl{display:flex; justify-content:space-between; font-size:12.5px; font-weight:700; color:var(--navy)}
+.cogrows{display:grid; grid-template-columns:auto auto 1fr; gap:4px 12px; font-size:12.5px; color:var(--navy); margin-top:4px; align-items:baseline}
+.cogrows .small{text-align:right}
+.cogrows .k{color:var(--grey)}
+
+/* ---------- longitudinal ---------- */
+.tier{display:grid; grid-template-columns:minmax(0,1fr) 170px; gap:10px 16px; align-items:start}
+@media (max-width:1250px){ .tier{grid-template-columns:minmax(0,1fr)} }
+.tier-h{font-size:11px; color:var(--grey); margin:0 0 4px; text-align:center}
+.product{margin-top:8px; display:grid; gap:4px; padding-top:6px}
+.product .name{font-size:15px; font-weight:700; color:var(--navy)}
+.name-row{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.name-row .btn.info{margin-left:auto}
+.spec{font-size:12px; color:var(--grey); margin-top:6px}
+table.cmp{width:100%; border-collapse:collapse; font-size:12.5px}
+table.cmp th{font-weight:600; color:var(--navy); background:var(--lblue); text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.03em; padding:4px 6px; border-bottom:1px solid var(--line)}
+table.cmp td{padding:5px 6px; border-bottom:1px solid var(--line-2); color:var(--navy); font-variant-numeric:tabular-nums}
+table.cmp td:first-child{font-weight:700}
+table.cmp tr.sel td{background:var(--beige-soft)}
+table.cmp td.nok{color:var(--crit-ink)}
+table.cmp tr.grp td{border-top:2px solid var(--line)}
+table.cmp tr.total td{background:var(--beige); color:var(--navy); font-weight:700; border-bottom:0; font-size:12px; text-transform:uppercase}
+table.cmp tr.total td.big{font-size:14.5px; text-transform:none; text-align:center}
+table.cmp tr.total td:first-child{border-radius:4px 0 0 4px} table.cmp tr.total td:last-child{border-radius:0 4px 4px 0}
+table.cmp td.r, table.cmp th.r{text-align:right}
+
+/* ---------- transversal ---------- */
+.xsec{display:grid; grid-template-columns:230px minmax(0,1fr); gap:16px; align-items:start}
+@media (max-width:760px){ .xsec{grid-template-columns:minmax(0,1fr)} }
+.xsec p{margin:0 0 8px; font-size:12.5px; color:var(--navy)}
+.bullets{margin:0; padding-left:16px; display:grid; gap:4px; font-size:12.5px; color:var(--navy)}
+.bagline{font-size:15px; font-weight:700; color:var(--navy); margin:8px 0 6px; padding-top:8px; border-top:1px solid var(--line)}
+.bagline a{color:var(--navy)}
+
+.mass{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:0; margin-top:4px}
+@media (max-width:1000px){ .mass{grid-template-columns:repeat(3,minmax(0,1fr))} }
+.mass > div{padding:4px 14px 6px; border-left:1px solid var(--line)}
+.mass > div:first-child{border-left:0; padding-left:4px}
+.mass .k{font-size:12px; font-weight:700; color:var(--grey)}
+.mass .v{font-size:19px; font-weight:700; color:var(--violet); font-variant-numeric:tabular-nums; margin:2px 0}
+.mass .s{font-size:11.5px; color:var(--grey)}
+
+.x{font:inherit; font-size:16px; line-height:1; border:0; background:none; color:var(--grey); cursor:pointer; padding:0 6px}
+.x:hover{color:var(--crit-ink)}
+.modal{position:fixed; inset:0; z-index:20; background:rgba(32,32,32,.45); display:flex; align-items:center; justify-content:center; padding:16px}
+.modal-box{background:#fff; border-radius:12px; box-shadow:0 12px 40px rgba(0,0,0,.18); max-width:min(1000px,100%); max-height:calc(100% - 32px); display:flex; flex-direction:column; min-width:0; border:1px solid var(--line)}
+.modal-head{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 18px 10px; border-bottom:1px solid var(--line)}
+.modal-head h2{margin:0; font-size:16px; font-weight:700; color:var(--navy)}
+.modal-body{overflow:auto; padding:6px 18px 16px}
+.modal .close{font:inherit; font-size:20px; line-height:1; border:0; background:none; color:var(--grey); cursor:pointer; padding:4px 8px; border-radius:5px}
+.modal .btn{height:30px}
+table.info{border-collapse:collapse; width:940px; table-layout:fixed; font-size:13px; white-space:nowrap}
+table.info.narrow{width:600px}
+table.info th{font-weight:700; color:var(--navy); text-align:center; white-space:normal; vertical-align:bottom; padding:10px 6px 6px; border-bottom:1px solid var(--line); font-size:12px; text-transform:uppercase; position:sticky; top:0; background:var(--lblue)}
+table.info th:first-child, table.info td:first-child{text-align:left; padding-left:10px}
+table.info td{padding:7px 6px; border-bottom:1px solid var(--line-2); text-align:center; font-variant-numeric:tabular-nums; color:var(--navy)}
+table.info td:first-child{font-weight:700}
+table.info tr.sel td{background:var(--lblue)}
+table.info th.grp{text-align:center; border-bottom:1px solid var(--line); padding-bottom:2px; position:static}
+table.info.spec{width:100%; min-width:640px}
+table.info.spec td{white-space:normal}
+table.info.spec td:first-child{color:var(--grey); font-weight:400}
+table.info.spec th:nth-child(n+2), table.info.spec td:nth-child(n+2){text-align:left}
+.modal-note{font-size:12px; color:var(--grey); margin:10px 0 0}
+.pallet-fig,.tg-fig{margin:14px 0 0; display:flex; justify-content:center}
+.pallet-fig img{width:100%; max-width:300px; height:auto}
+.ctu-fig img{max-width:340px}
+.tg-fig img{width:100%; height:auto; display:block}
+.tg-fig.layers img{max-width:560px}
+.tg-tabs{display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 4px}
+.tg-tabs button{font:inherit; font-size:12.5px; font-weight:700; padding:5px 11px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--grey); cursor:pointer}
+.tg-tabs button[aria-pressed="true"]{background:var(--lblue); border-color:var(--navy); color:var(--navy)}
+.tg-sec{margin-top:16px}
+.tg-sec h3{margin:0 0 8px; font-size:14px; font-weight:700; text-transform:uppercase; color:var(--navy)}
+.tg-intro{font-size:12.5px; color:var(--grey); margin:6px 0 0; max-width:80ch}
+.rform{display:grid; gap:12px; min-width:min(520px, 80vw); padding-top:10px}
+.rform input{height:30px}
+.rform .actions{display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:6px}
+.rform .hint{font-size:12px; color:var(--grey)}
+.tip{position:fixed; pointer-events:none; z-index:30; background:var(--navy); color:#fff; font-size:12px; padding:7px 9px; border-radius:5px; line-height:1.4; max-width:260px; box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.toast{position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom,0px)); transform:translate(-50%,20px); background:var(--navy); color:#fff; padding:10px 16px; border-radius:8px; font-size:14px; opacity:0; pointer-events:none; transition:.25s; max-width:90vw; z-index:40}
+.toast.show{opacity:1; transform:translate(-50%,0)}
+.toast.bad{background:var(--crit-ink)}
+@media (prefers-reduced-motion: no-preference){ .meter>i,.capbar>i{transition:width .25s ease} }
+
+/* ====================== Cargo Securement 3.0 – trimmed layout (22 Nov 2026) ======================
+   Off-white page, navy rules and tabs, teal figures, hairline fields; one job per tab, a summary column on the right,
+   every check gathered on the Check tab. The rules above stay in place for the drawings, dialogs and tables; these override the look. */
+:root{
+  --navy:#002B55; --purple:#002B55; --violet:#437A83; --gold:#437A83; --lgold:#C9DCDF; --cyan:#437A83;
+  --beige:#E9EFF1; --grey:#6A6A6A; --grey-2:#6A6A6A; --grey-bg:#F2F2F2; --lblue:#E9EFF1; --dblue:#C5D3E3; --sand:#FAFAFA;
+  --bg:#FAFAFA; --surface:#FAFAFA; --surface-2:#FFFFFF; --tile:#F2F2F2; --ink:#3A3A3A; --muted:#6A6A6A; --line:#BFBFBF; --line-2:#DEDEDE; --beige-soft:#CFE0E3;
+  --title:#002B55; --sub:#437A83; --product:#002B55; --field-ink:#3A3A3A;
+  --bar:#437A83; --bar-edge:#002B55; --track:#ffffff; --button:#FAFAFA;
+  --good:#437A83; --crit:#C00000; --good-ink:#437A83; --crit-ink:#C00000; --chk-ink:#C00000;
+  --font-display:Arial,Helvetica,sans-serif; --font-body:Arial,Helvetica,sans-serif; --font-mono:Arial,Helvetica,sans-serif;
+}
+body{background:var(--bg); color:var(--ink); font-family:Arial,Helvetica,sans-serif; font-size:12.5px; letter-spacing:.05em}
+.wrap{max-width:1380px; padding:0 22px 20px}
+h1,h2,h3,h4{font-family:Arial,Helvetica,sans-serif}
+
+/* header: StowWise wordmark over a 4px navy rule */
+header.top{display:block; padding:14px 0 8px; border:0}
+header.top .brand{display:flex; width:100%; justify-content:flex-start; align-items:flex-end; gap:10px; border-bottom:4px solid #3A3639; padding:0 12px 5px 0}
+header.top .brand .logo{height:40px; width:auto; display:block; flex:0 0 auto; max-width:60vw}
+header.top .brand span{font-family:"Arial Black","Archivo Black",Impact,Arial,sans-serif; font-weight:900; font-size:14px; letter-spacing:.06em; color:#3A3639; line-height:1; padding-bottom:1px; white-space:nowrap}
+.rule{flex:1 1 auto; height:0; border-top:1.5px solid var(--navy); min-width:20px}
+.rule.short{flex:0 0 26px; min-width:0}
+footer.bottom{display:flex; align-items:center; gap:8px; margin-top:26px}  /* dark closing rule with the signature at its far right end */
+footer.bottom .frule{flex:1 1 auto; height:0; border-top:1.5px solid #3A3639; min-width:20px}
+footer.bottom .sig{height:22px; width:auto; opacity:.8}
+
+/* tabs */
+.tabbar{display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; margin-top:6px; border-bottom:1.5px solid var(--navy); padding:0}
+.tabbar .grp{display:flex; flex-wrap:wrap; gap:4px; align-items:flex-end}
+.tabbar .grp.right{margin-left:auto}
+.tabbtn{background:#fff; border:1px solid var(--navy); border-bottom:0; padding:6px 10px 5px; min-width:92px; justify-content:center; font-family:Arial,Helvetica,sans-serif; font-size:12.5px; font-weight:700; letter-spacing:.02em; text-transform:none; color:#202020; cursor:pointer; display:inline-flex; align-items:center; line-height:1.2; border-radius:7px 7px 0 0}
+.tabbtn:hover{background:var(--lblue); color:#202020}
+.tabbtn.on{color:#fff; background:var(--navy); font-size:12.5px}
+.tabbtn i{display:none!important}
+.tabbtn.nok{color:var(--crit); border-color:var(--crit)}
+.tabbtn.nok.on{background:var(--crit); color:#fff}
+.tabbtn:disabled{opacity:.55; cursor:default}
+@media (max-width:760px){ .tabbtn{min-width:0; padding:6px 9px 5px} }
+
+/* page shell: content left, summary right */
+.shell{display:grid; grid-template-columns:minmax(0,1fr) 292px; gap:30px; padding-top:22px; align-items:start}
+@media (max-width:1000px){ .shell{grid-template-columns:minmax(0,1fr)} }
+.tabpane{padding-top:0; display:grid; gap:18px; align-content:start; min-height:420px}
+@media (max-width:1000px){ .tabpane{min-height:0} }
+
+/* fields: label on a hairline, value right-aligned */
+.form{max-width:440px; min-width:0}
+.form.narrow{max-width:340px}
+.frw{display:flex; align-items:flex-end; gap:6px; margin:0 0 16px; min-width:0}
+.frw.tight{margin-bottom:8px}
+.frw > .fr{flex:1 1 auto}
+.frw > .btn.info{flex:0 0 15px}
+.frw:not(:has(> .btn.info))::after{content:""; flex:0 0 15px}
+.fr{display:flex; align-items:center; gap:10px; border-bottom:1px solid var(--line); min-height:24px; min-width:0}
+.fr > label{flex:0 0 auto; font-size:11.5px; letter-spacing:.16em; color:var(--grey); white-space:nowrap}
+.fr select, .fr input[type=text], .fr input[type=number]{flex:1 1 auto; width:auto; min-width:0; height:22px; border:0; border-radius:0; background:transparent; padding:0 2px; font:inherit; font-size:12.5px; letter-spacing:.03em; color:var(--field-ink); text-align:right; text-align-last:right}
+.fr select{cursor:pointer}
+.fr input::placeholder{color:#A8A8A8; letter-spacing:.1em; font-size:11px}
+.fr .pair{flex:1 1 auto; display:flex; gap:8px; min-width:0}
+.fr .pair input{width:50%}
+.fr select:focus-visible, .fr input:focus-visible{outline:0; box-shadow:0 2px 0 var(--violet)}
+.gap{height:12px}
+.btn.info{padding:0; width:15px; height:15px; flex:0 0 15px; border:0; border-radius:3px; background:var(--navy); color:#fff; font:700 10px/15px Arial,Helvetica,sans-serif; font-style:normal; margin-bottom:3px}
+.btn.info:hover{background:var(--violet)}
+.btn.line{background:transparent; border:0; border-bottom:1px solid var(--line); border-radius:0; height:24px; padding:0 2px; font-size:11.5px; font-weight:400; letter-spacing:.16em; color:var(--navy)}
+.btn.line:hover{border-color:var(--navy)}
+.cks{display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin:0 0 16px 14px}
+.ck, .ck.toggle{display:inline-flex; align-items:center; gap:7px; height:auto; padding:0 6px 2px 0; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; font-size:11px; letter-spacing:.16em; color:var(--grey); cursor:pointer}
+.ck.toggle:has(input:checked){background:transparent; border-color:var(--line)}
+.ck:has(input:checked){color:var(--navy)}
+.ck:has(input:disabled){opacity:.4; cursor:default}
+.ck input{appearance:none; -webkit-appearance:none; width:13px; height:13px; margin:0; border:1px solid var(--navy); border-radius:3px; background:#fff; cursor:pointer; flex:0 0 13px}
+.ck input:checked{background:var(--navy) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E") center/11px no-repeat}
+.ck input:focus-visible{outline:2px solid var(--violet); outline-offset:1px}
+
+/* cargo table */
+.cargo-wrap{max-width:440px}
+.cks.units{margin-left:0; margin-bottom:10px}
+table.cargo{width:100%; border-collapse:separate; border-spacing:10px 0; margin-left:-10px; font-size:12px}
+table.cargo th{background:transparent; color:#4A4A4A; font-size:10.5px; font-weight:700; letter-spacing:.14em; text-align:left; padding:0 2px 4px; border-bottom:1px solid var(--line); white-space:nowrap}
+table.cargo th:first-child{border-bottom:1px solid var(--line)}
+table.cargo td{padding:5px 0 0; border-bottom:1px solid var(--line)}
+table.cargo td:first-child{color:var(--grey); font-size:11px; letter-spacing:.14em; width:34px; text-align:left; padding-right:0}
+table.cargo td:last-child, table.cargo th:last-child{border-bottom:0; text-align:center; width:40px}
+.mix-col, .drop-col{display:none}
+body.mix table.cargo .mix-col, body.drops table.cargo .drop-col{display:table-cell}
+table.cargo select{height:20px; border:0; background:transparent; font:inherit; font-size:11.5px; color:var(--field-ink); padding:0; max-width:120px}
+.cargo-wrap{max-width:560px}
+table.cargo input[type=number]{height:20px; border:0; border-radius:0; background:transparent; padding:0 2px; text-align:left; font-size:12px; letter-spacing:.1em; color:var(--field-ink)}
+table.cargo input[type=number]:disabled{color:var(--field-ink); -webkit-text-fill-color:var(--field-ink); opacity:1; cursor:default}
+table.cargo input[type=number]:focus-visible{outline:0; box-shadow:0 2px 0 var(--violet)}
+table.cargo input[type=checkbox]{appearance:none; -webkit-appearance:none; width:13px; height:13px; margin:0; border:1px solid var(--navy); border-radius:3px; background:#fff; cursor:pointer}
+table.cargo input[type=checkbox]:checked{background:var(--navy) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E") center/11px no-repeat}
+table.cargo input[type=checkbox]:disabled{opacity:.35; cursor:default}
+.fl-col, body.fl .fl-col{display:table-cell}
+
+/* result blocks */
+.sec-h{display:flex; justify-content:space-between; align-items:baseline; gap:12px; border-bottom:1px solid var(--line); margin:0 0 2px; padding:0 2px 3px; font-size:11.5px; font-weight:700; letter-spacing:.2em; text-transform:uppercase; color:#4A4A4A}
+.sec-h .num{font-weight:400; letter-spacing:.14em; text-transform:none; color:var(--grey); font-size:11px}
+.rr{display:flex; justify-content:space-between; align-items:baseline; gap:12px; border-bottom:1px solid var(--line-2); padding:6px 8px 2px; font-size:11.5px; letter-spacing:.14em; color:var(--grey)}
+.rr > span:last-child{text-align:right; font-variant-numeric:tabular-nums}
+.rr.em{font-weight:700; color:var(--navy)}
+.rr.em > span:last-child{font-weight:400; color:var(--grey)}
+.rr .mid{margin-left:auto}
+.t{color:var(--violet)!important; font-weight:700!important}
+.st{font-weight:700; letter-spacing:.2em; color:var(--violet); white-space:nowrap}
+.bad, .st.bad{color:var(--crit)!important}
+.blk{min-width:0}
+.cols2{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 26px; align-items:start}
+@media (max-width:760px){ .cols2{grid-template-columns:minmax(0,1fr)} }
+.empty{color:var(--line); margin:0; letter-spacing:.2em}
+.small{font-size:11px; letter-spacing:.12em; color:var(--grey)}
+.capbar{height:9px; background:#fff; border:1px solid var(--line); border-radius:6px; margin:6px 0 3px}
+.capbar > i{background:var(--violet); border-radius:5px}
+.barlbl{display:flex; justify-content:space-between; font-size:12px; font-weight:700; letter-spacing:.16em; color:var(--violet); margin-top:8px}
+.barsub{display:flex; justify-content:space-between; font-size:10.5px; letter-spacing:.2em; color:var(--grey)}
+.splitbar{height:9px; border-radius:6px; margin:6px 0 3px; border:1px solid var(--line)}
+.splitbar i{background:var(--violet); border-radius:5px}
+
+/* load plan */
+.plan-ctl{display:flex; flex-wrap:wrap; gap:8px 26px; align-items:flex-end; margin:0}
+.plan-ctl .frw{flex:0 1 330px; margin:0}
+.plan-ctl .ck{margin-bottom:0}
+.plan-grid{grid-template-columns:minmax(0,1.7fr) minmax(230px,1fr); gap:26px}
+#plan-side{gap:26px}
+.cogv{display:grid; gap:0; max-width:210px}
+.legend{font-size:10.5px; letter-spacing:.06em; color:var(--ink)}
+
+/* longitudinal */
+#layers{display:grid; gap:26px}
+#plan-chart{--lower:#DCEBEE; --upper:#8FC0C8}
+.tier3{display:grid; gap:0}
+.tier3 .sk{max-width:250px; margin:10px auto 0}
+.name-row .btn.info{margin:0 0 0 8px; vertical-align:middle}
+table.cmp{font-size:11.5px; letter-spacing:.14em}
+table.cmp th{background:transparent; color:var(--grey); font-weight:400; font-size:11px; letter-spacing:.16em; text-transform:none; padding:3px 8px; border-bottom:1px solid var(--line)}
+table.cmp th:first-child{letter-spacing:.2em; text-transform:uppercase; font-size:11px}
+table.cmp th:last-child{color:var(--violet); font-weight:700; text-transform:uppercase}
+table.cmp td{padding:8px 8px 2px; border-bottom:1px solid var(--line); color:var(--grey)}
+table.cmp td:first-child{font-weight:700; color:var(--navy)}
+table.cmp td:last-child{font-weight:700; color:var(--violet)}
+table.cmp tr.sel td{background:var(--beige-soft)}
+table.cmp.pick tbody tr{cursor:pointer}
+table.cmp.pick tbody tr:hover td{background:var(--lblue)}
+table.cmp.pick tbody tr.sel:hover td{background:var(--beige-soft)}
+table.cmp td.nok{color:var(--crit)}
+
+/* transversal */
+.bagline{font-size:13px}
+.xpics{display:flex; flex-wrap:wrap; gap:22px; align-items:flex-start; justify-content:center}
+.xpic{margin:0; flex:0 1 210px; min-width:150px}
+.xpic svg{width:100%; height:auto; display:block}
+.xpic figcaption{margin-top:8px; text-align:center; font-size:11.5px; letter-spacing:.1em; color:var(--ink)}
+.xpic figcaption span{display:block; margin-top:2px; font-size:10.5px; letter-spacing:.14em; color:var(--grey)}
+
+
+/* check tab */
+.ckg{margin:0 0 18px}
+.ckg .sec-h{margin-bottom:6px}
+.vlist{gap:5px; font-size:11.5px; letter-spacing:.12em; color:var(--grey); padding:0 8px}
+.vlist li::before{content:"✓"; color:var(--violet)}
+.vlist li.nok, .vlist li.chk{color:var(--crit)}
+.vlist li.chk::before{content:"!"; color:var(--crit)}
+.vlist li.off::before{content:"·"; color:var(--grey)}
+.vlist li.inf::before{content:"·"; color:var(--grey)}
+
+/* summary column */
+.side{display:grid; gap:10px; min-width:0; align-content:start}
+@media (max-width:1000px){ .side{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))} }
+.sum{border:1px solid var(--line); border-radius:11px; background:#F2F2F2; padding:8px 9px 12px; min-width:0}
+.sr{display:flex; justify-content:space-between; align-items:baseline; gap:8px; border-bottom:1px solid var(--line); padding:4px 1px 1px; font-size:10.5px; letter-spacing:.2em; color:var(--grey); min-width:0}
+.sr > span:first-child{white-space:nowrap}
+.sr > span:last-child{text-align:right; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+.sr.sh{font-weight:700; color:#3A3A3A}
+.sr.one{justify-content:flex-end}
+
+/* dialogs and tooltips */
+.modal{background:rgba(32,32,32,.4)}
+.modal-box{border-radius:10px; background:var(--bg)}
+.modal-head h2{font-size:13px; letter-spacing:.2em; text-transform:uppercase}
+.btn{font-family:Arial,Helvetica,sans-serif; letter-spacing:.06em; background:#fff}
+.btn.primary{background:var(--navy); border-color:var(--navy); color:#fff}
+.chk-foot{display:flex; justify-content:flex-end; gap:8px; padding:8px 8px 10px; border-bottom:1px solid var(--line); margin-bottom:6px; position:sticky; top:0; background:var(--bg); z-index:1}
+.f > label, .qlabel{font-family:Arial,Helvetica,sans-serif; font-size:10.5px; letter-spacing:.16em; color:var(--grey); text-transform:none; font-weight:400}
+table.info th{background:var(--lblue)}
+.pick-list{display:grid; gap:6px; padding-top:10px; min-width:min(460px,80vw)}
+.pick-list button{justify-content:flex-start; text-align:left; height:30px}
+svg text{letter-spacing:0}
+
+/* load & securement diagram */
+.ld-page{border:1px solid var(--line); background:#fff; line-height:0; max-width:1224px}
+.plan-checks{display:grid; grid-template-columns:minmax(200px,0.8fr) minmax(220px,1fr) minmax(300px,1.4fr); gap:26px; margin-top:22px; max-width:1224px; align-items:start}
+@media (max-width:1000px){ .plan-checks{grid-template-columns:minmax(0,1fr)} }
+.ld-page svg{display:block; width:100%; height:auto}
+.ld-page svg text{letter-spacing:0}
+#tab-plan .plan-ctl{align-items:center; margin-bottom:14px}
+
+
+/* StowWise palette (6 Dec 2026, evening): navy #002B55 for structure (text, headings, rules, active tab); gold #B85A00 as the accent
+   (buttons, hover, the Compare button); green only for OK, red only for NOT OK, dark orange only for CHECK. */
+:root{ --navy:#002B55; --purple:#002B55; --title:#002B55; --product:#002B55; --lower-ink:#002B55; --upper-ink:#002B55; --bar-edge:#002B55;
+  --violet:#B85A00; --sub:#8F4600; --cyan:#B85A00; --gold:#B85A00; --good:#108440; --good-ink:#108440; --bar:#002B55;
+  --crit:#C62828; --crit-ink:#C62828; --chk-ink:#B85A00;
+  --lgold:#F7E9DC; --beige:#E8EEF5; --lblue:#E8EEF5; --beige-soft:#E8EEF5; --dblue:#C5D3E3; --lower:#E8EEF5; --upper:#C5D3E3; }
+header.top .brand{border-bottom-color:#002B55}
+.tabbar{border-bottom-color:#002B55}
+.btn.info{background:#B85A00} .btn.info:hover{background:#002B55}
+.tabbtn:not(.on):hover{background:#F7E9DC; color:#002B55}
+footer.bottom .frule{border-top:2px solid #B85A00}
+.vlist li.chk{color:var(--chk-ink)} .vlist li.chk::before{color:var(--chk-ink)}
+.pill.chk{color:var(--chk-ink)}
+.tabbtn.chk{color:var(--chk-ink); border-color:var(--chk-ink)} .tabbtn.chk.on{background:var(--chk-ink); color:#fff}
+.btn.primary{background:#B85A00; border-color:#B85A00; color:#fff} .btn.primary:hover{background:#002B55; border-color:#002B55}
+.t{color:#002B55!important}
+.tabbtn.cmpbtn{border-color:#B85A00; color:#8F4600; font-weight:700} .tabbtn.cmpbtn:not(.on):hover{background:#F7E9DC} .tabbtn.cmpbtn.on{background:#B85A00; border-color:#B85A00; color:#fff}
+/* compare tab */
+table.mcmp{border-collapse:collapse; width:100%; font-size:12.5px}
+table.mcmp th, table.mcmp td{border-bottom:1px solid var(--line-2); padding:7px 10px; text-align:left; vertical-align:top}
+table.mcmp thead th{background:var(--lblue); color:var(--navy); font-weight:700}
+table.mcmp td.d{text-align:center; width:13%}
+table.mcmp.main th:first-child{width:22%}
+table.mcmp.main th:nth-child(5){width:26%}
+table.mcmp.main th:nth-child(6){width:10%}
+table.mcmp .y{color:var(--good-ink); font-weight:700} table.mcmp .n{color:var(--crit-ink); font-weight:700} table.mcmp .p{color:var(--grey)}
+table.mcmp tr.sel td{background:#FBF4EE}
+table.mcmp tr.lead td{background:#FBF4EE}
+table.mcmp td.t{white-space:nowrap; color:#002B55}
+.leadtag{display:inline-block; font-size:10px; letter-spacing:.06em; text-transform:uppercase; color:#fff; background:#B85A00; border-radius:3px; padding:1px 6px; margin-left:6px; vertical-align:2px}
+ul.mlist{margin:0; padding-left:16px} ul.mlist li{margin:1px 0}
+.cmp-intro{font-size:13px; margin:0 0 12px; max-width:1000px}
+table.mcmp tr.na td{color:var(--grey)}
+table.mcmp .sm{display:block; font-size:11px; color:var(--grey); margin-top:2px}
+.cmp-note{font-size:11.5px; color:var(--grey); margin:10px 2px 0; max-width:900px}
+.cmp-head{display:flex; gap:28px; flex-wrap:wrap; margin:0 0 12px; font-size:12.5px}
+.cmp-head b{color:var(--navy)}
+.cmp-head label{display:flex; gap:8px; align-items:center; color:var(--grey)}
+.cmp-head select{font:inherit; padding:2px 4px}
+h3.cmp-h{font-size:14px; color:var(--navy); margin:22px 0 10px; text-transform:uppercase; letter-spacing:.08em}
+.cmp-list{font-size:12px; color:var(--ink); margin:10px 0 0 18px; padding:0; max-width:900px}
+.cmp-list li{margin:3px 0}
+table.mcmp label.pick{display:block; cursor:pointer; border:1px solid transparent; border-radius:4px; padding:4px 4px 5px; margin:-4px -2px}
+table.mcmp label.pick:hover{background:#F7E9DC}
+table.mcmp label.pick.on{border-color:#B85A00; background:#F7E9DC}
+table.mcmp .pickon{border:1px solid #002B55; border-radius:4px; padding:4px 4px 5px; margin:-4px -2px}
+table.mcmp label.pick input{position:absolute; opacity:0; width:1px; height:1px}
+table.mcmp label.pick input:focus-visible + span{outline:2px solid #B85A00; outline-offset:2px}
+.cmp-actions{display:flex; gap:14px; align-items:center; margin:12px 0 0; max-width:900px}
+.choice-bar{display:flex; flex-wrap:wrap; gap:22px; align-items:center; font-size:12.5px; margin:0 0 14px; padding:8px 12px; border:1px solid var(--line-2); border-radius:6px; background:#fff}
+.choice-bar a{margin-left:auto; color:#8F4600; font-size:12px}
+.choice-bar .y{color:var(--good-ink); font-weight:700} .choice-bar .n{color:var(--crit-ink); font-weight:700}
+.sku{font-size:11px;color:#5E6B78;font-weight:400}
+
+/* ---------- polish pass (6 Dec 2026): readable labels, tabs vs. actions, flat summary, on-screen diagram ---------- */
+body{letter-spacing:0}
+.fr > label, .f > label, .qlabel, .sr, .rr, .small, .vlist, .barsub, .legend, .btn.line, .ck, .ck.toggle, table.cargo th, table.cargo td:first-child, table.cmp, table.cmp th, table.cmp th:first-child, .sec-h .num, .xpic figcaption, .xpic figcaption span{letter-spacing:0}
+.fr > label{font-size:12.5px; color:#4E5A66}
+.ck, .ck.toggle{font-size:12.5px; color:#2B3540}
+.btn.line{font-size:12.5px; font-weight:600}
+.sec-h{letter-spacing:.04em; font-size:12.5px; color:var(--navy)}
+.st, .barlbl{letter-spacing:.02em}
+.rr{font-size:12.5px; color:#4E5A66}
+.rr > span:last-child{color:#202020}
+table.cargo th{letter-spacing:.02em; font-size:11.5px; color:#4E5A66}
+table.cmp{font-size:12.5px} table.cmp th{font-size:12px; color:#4E5A66} table.cmp th:first-child{letter-spacing:.04em}
+.modal-head h2{letter-spacing:.06em}
+/* tabs: navigation only – text tabs with a navy underline for the open one */
+.tabbar{border-bottom:1px solid #C9D3DD; gap:4px; align-items:flex-end}
+.tabbtn{background:transparent; border:0; border-bottom:3px solid transparent; border-radius:0; min-width:0; padding:8px 14px 7px; font-size:13.5px; font-weight:600; color:#4E5A66; margin-bottom:-1px}
+.tabbtn:hover{background:transparent; color:var(--navy); border-bottom-color:#C9D3DD}
+.tabbtn.on{background:transparent; color:var(--navy); border-bottom-color:var(--navy); font-size:13.5px}
+.tabbtn.nok{color:var(--crit); border-color:transparent} .tabbtn.nok.on{background:transparent; color:var(--crit); border-bottom-color:var(--crit)}
+/* actions: real buttons, right of the tabs */
+.tabbar .grp.right{gap:8px; padding-bottom:6px}
+.tabbtn.act{border:1px solid #C9D3DD; border-radius:6px; padding:5px 12px; font-size:12.5px; color:var(--navy); background:#fff; margin-bottom:0}
+.tabbtn.act:hover{border-color:var(--navy); background:#F3F6F9}
+.tabbtn.act.primary{background:#B85A00; border-color:#B85A00; color:#fff}
+.tabbtn.act.primary:hover{background:#9E4D00; border-color:#9E4D00}
+/* summary column: flat, ruled like the tables */
+.sum{border:0; border-top:2px solid var(--navy); border-radius:0; background:transparent; padding:6px 0 10px}
+.sr{font-size:12px; color:#4E5A66; padding:5px 1px 2px}
+.sr > span:last-child{color:#202020}
+.sr.sh{font-size:12.5px; color:var(--navy)}
+/* on-screen diagram: the drawing without the printed page frame */
+.ld-page.screen{border:0; background:#fff; box-shadow:0 1px 3px rgba(21,64,107,.10); border-radius:6px; overflow:hidden}
+.tabpane{min-height:0}
+.fr select, .fr input[type=text], .fr input[type=number], .fr input::placeholder, table.cargo input[type=number], table.cargo input{letter-spacing:0}
+
+/* ---------- layout of 8 Dec 2026 (StowWise.pptx): title, six tabs, one summary column ---------- */
+header.top{display:flex; align-items:flex-end; justify-content:space-between; gap:16px; padding:12px 0 6px; border-bottom:3px solid #002B55}
+header.top .brand{display:flex; align-items:center; gap:10px; border:0; padding:0; width:auto}
+header.top .brand img.icon{height:38px; width:auto; display:block}
+header.top .brand .title{font-family:Arial,Helvetica,sans-serif; font-size:24px; font-weight:700; letter-spacing:0; line-height:1; white-space:nowrap; padding:0}
+header.top .brand .title .w1{color:#002B55} header.top .brand .title .w2{color:#B85A00}
+nav.acts{display:flex; gap:26px; align-items:flex-end; padding-bottom:2px}
+nav.acts .act{background:none; border:0; padding:0; font:700 16px/1.2 Arial,Helvetica,sans-serif; color:#3A3A3A; cursor:pointer}
+nav.acts .act:hover{color:#002B55; text-decoration:underline; text-underline-offset:4px}
+nav.acts .act.primary{color:#B85A00} nav.acts .act.primary:hover{color:#8F4600}
+nav.acts .act:disabled{opacity:.5; cursor:default}
+.tabbar{margin-top:14px; border-bottom:1px solid #D9D9D9; gap:10px}
+.tabbtn{font-size:16px; font-weight:700; color:#4A4A4A; padding:7px 12px 6px; border-bottom:3px solid transparent; border-radius:0}
+.tabbtn:hover{background:#DCEAF4; color:#202020; border-bottom-color:transparent}
+.tabbtn.on, .tabbtn.on:hover{background:transparent; color:#002B55; border-bottom-color:#002B55}
+.btn.info{background:#002B55} .btn.info:hover{background:#B85A00}
+.st, .okc{color:#B85A00!important; letter-spacing:0} .st.bad, .okc.bad{color:var(--crit)!important}
+.t{color:#002B55!important}
+/* summary column */
+.sum{border-top:2px solid #002B55; padding:6px 0 12px}
+.sr.s3{display:grid; grid-template-columns:auto 1fr 34px; gap:8px}
+.sr.s3 > span:nth-child(2){text-align:right; color:#002B55; font-weight:700}
+.sr.s3 > span:last-child{text-align:right; font-weight:700}
+.sr.sh .okc{font-weight:700}
+.wallb{margin-bottom:10px} .wallb .wpct{font-weight:700; color:#002B55; font-size:12.5px; margin:6px 0 4px} .wallb .wpct.bad{color:var(--crit)}
+.wallb .capbar{height:7px; border:1px solid #002B55; border-radius:4px; background:#fff; overflow:hidden} .wallb .capbar i{display:block; height:100%; background:#002B55} .wallb .capbar.over i{background:var(--crit)}
+/* Securement tab */
+.sec-top{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:28px; align-items:start; margin-bottom:6px}
+.sec-top .form{margin:0} .sec-link{padding-top:3px} .sec-link a{color:#002B55; font-weight:700; font-size:13px; text-decoration:none; border-bottom:1px solid #002B55}
+.sec-link a:hover{color:#B85A00; border-color:#B85A00}
+.sec-cols{gap:34px; align-items:start}
+.tier-body{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px; align-items:start; margin-top:6px}
+.tier-rows .rr.em > span{color:#002B55; font-weight:700}
+.tier-rows .rr .stc{flex:0 0 42px; text-align:right}
+.tier3 .sk svg{display:block}
+.xpic.sm svg{width:150px; height:auto; display:block}
+#sec-products{margin-top:4px}
+table.cmp.pick tr.sel td{background:#DCEAF4}
+/* Load Plan */
+.plan-grid2{display:grid; grid-template-columns:300px minmax(0,1fr); gap:30px; align-items:start}
+@media (max-width:1100px){ .plan-grid2{grid-template-columns:minmax(0,1fr)} }
+.plan-left{display:grid; gap:22px; align-content:start}
+.plan-left .rr.key > span:first-child{flex:0 0 22px; color:#4E5A66}
+.plan-left .rr.key > span:last-child{color:#002B55; font-weight:700; text-align:right}
+.plan-left .rr.pl{font-size:11.5px} .plan-left .rr.pl i.sw{display:inline-block; width:10px; height:10px; border:1px solid #8A8A8A; margin-right:6px; vertical-align:-1px}
+#diagram svg{display:block; background:#fff}
+/* Compare */
+table.mcmp.main td.d{text-align:center} table.mcmp.main td.d .ic{width:26px; height:26px; display:block; margin:0 auto 4px}
+table.mcmp.main tr.lead td{background:#DCEAF4}
+table.mcmp.main th.sel, table.mcmp.main td.sel{text-align:center; width:56px}
+table.mcmp.main td.sel input{width:16px; height:16px; accent-color:#002B55; cursor:pointer}
+table.mcmp.main td b{color:#002B55} table.mcmp.main td.mname b{text-transform:uppercase}
+.cmp-warn{color:var(--crit); font-weight:700; margin:0 0 10px}
+.cmp-more a{color:#002B55; font-weight:700; font-size:13px}
+.cmp-detail .sm{display:block; color:#6A6A6A; font-size:11.5px}
+header.top .brand .title span{font:inherit; letter-spacing:0; padding:0}
+.tabbtn.on{font-size:16px}
+table.cargo td:first-child{color:#002B55; font-weight:700}
+table.cargo td.mix-col select{min-width:118px}
+table.cargo td.mix-col select:disabled{color:#8A8A8A}
+.splitbar{height:8px; border:1px solid #002B55; border-radius:4px} .splitbar i{background:#002B55}
+.plan-left .barlbl{color:#002B55}
+table.cmp.pick th, table.cmp.pick th:first-child{color:#002B55; font-weight:700; font-size:13px; letter-spacing:0} table.cmp.pick th:first-child{text-transform:none}
+table.cmp.pick td:last-child{color:#202020!important; font-weight:400}
+.xpic.sm svg{width:120px}
+.plan-left .sec-h{text-transform:none; letter-spacing:0; color:#202020; font-size:13.5px}
+.sec-h{text-transform:uppercase}
+/* text sizes and white page of the 8 Dec 2026 layout */
+body{background:#FFFFFF}
+.fr > label, .fr select, .fr input[type=text], .fr input[type=number], .ck, .ck.toggle{font-size:14px}
+.rr, .sr{font-size:13.5px} .sr.sh{font-size:14px}
+.sec-h{font-size:13.5px}
+table.cmp{font-size:13.5px} table.cmp th{font-size:13px}
+table.cargo th{font-size:13px} table.cargo input[type=number], table.cargo td select{font-size:13.5px} table.cargo td:first-child{font-size:13.5px}
+table.mcmp{font-size:13px}
+#tab-check{font-size:13.5px}
+.wallb .wpct{font-size:13.5px}
+/* 9 Dec 2026 – colours from StowWise.pptx: navy #002B55 for structure, orange #B85A00 as the accent and for every status
+   (OK, NOK, CHECK, FILL); no bright green or red. Title "Cargo Securement Intelligence", no icon. */
+:root{--navy:#002B55; --purple:#002B55; --title:#002B55; --product:#002B55; --orange:#B85A00;
+  --good:#B85A00; --good-ink:#B85A00; --crit:#B85A00; --crit-ink:#B85A00; --chk-ink:#B85A00}
+header.top .brand img.icon{display:none}
+header.top .brand .title .w1{color:#002B55} header.top .brand .title .w2{color:#B85A00}
+nav.acts .act.primary{color:#002B55} nav.acts .act.primary:hover{color:#B85A00}
+.btn.info{background:#B85A00; border-color:#B85A00; color:#fff} .btn.info:hover{background:#002B55; border-color:#002B55}
+footer.bottom .frule{border-top:2px solid #B85A00}
+.pill.ok, .pill.nok, .pill.chk{color:#B85A00; background:#F2F2F2; border-color:transparent}
+.tabbtn.nok i{background:#B85A00}
+table.cargo th.del-col, table.cargo td.del-col{width:84px; text-align:center; padding-left:10px}
+.delall{font:inherit; font-size:14px; font-weight:700; color:#B85A00; background:none; border:0; padding:0 2px; cursor:pointer; white-space:nowrap}
+.delall:hover:not(:disabled){text-decoration:underline; text-underline-offset:3px}
+.delall:disabled{opacity:.35; cursor:default}
+.rowdel{font:inherit; font-size:16px; font-weight:700; line-height:1; width:24px; height:24px; padding:0; border:0; border-radius:4px; background:transparent; color:#B85A00; cursor:pointer}
+.rowdel:hover:not(:disabled){background:#F7E9DC}
+.rowdel:disabled{opacity:.25; cursor:default}
+#checks{background:#F7F7F7; padding:10px 16px 14px}
+#checks .sec-h .st{background:#ECECEC; color:#B85A00; padding:3px 10px; font-weight:700}
+.vlist li.nok, .vlist li.chk, .vlist li.nok::before, .vlist li.chk::before{color:#B85A00}
+table.mcmp thead th{background:#fff; color:#202020; font-weight:400; font-size:14px; border-bottom:3px solid #002B55}
+table.mcmp thead th:nth-child(6), table.mcmp thead th.sel{font-weight:700; color:#202020}
+table.mcmp td.mname b{font-size:15px; color:#002B55}
+table.mcmp td.mname .sm{font-size:13.5px; color:#4E5A66; margin-top:6px}
+table.mcmp tr.lead td, table.mcmp tr.sel td{background:#DCE8F4}
+table.mcmp input.msel{accent-color:#002B55}
+/* ---------- phone layout (9 Dec 2026): tabs at the bottom, summary folded into a bar, one column ---------- */
+.tabpane{grid-template-columns:minmax(0,1fr)}
+.mbar{display:none}
+@media (max-width:700px){
+  .wrap{padding:0 14px calc(78px + env(safe-area-inset-bottom))}
+  header.top{flex-direction:column; align-items:flex-start; gap:10px; padding:calc(10px + env(safe-area-inset-top)) 0 8px}
+  header.top .brand .title{font-size:20px; white-space:normal; line-height:1.15}
+  nav.acts{gap:0; width:100%; justify-content:space-between}
+  nav.acts .act{font-size:15px; padding:8px 0; min-height:40px}
+  .tabbar{position:fixed; left:0; right:0; bottom:0; z-index:40; margin:0; background:#fff; border-top:1px solid #D9D9D9; border-bottom:0; box-shadow:0 -2px 10px rgba(0,43,85,.08); padding:0 4px env(safe-area-inset-bottom)}
+  .tabbar .grp{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:0; width:100%; flex-wrap:nowrap}
+  .tabbtn, .tabbtn.on{min-width:0; min-height:58px; padding:6px 1px; font-size:10.5px!important; letter-spacing:-.01em; overflow-wrap:anywhere; white-space:normal; line-height:1.15; justify-content:center; text-align:center; border-radius:0; border:0; border-top:3px solid transparent; margin:0}
+  .tabbtn.on{border-top-color:#002B55; color:#002B55; background:#fff}
+  .mbar{display:flex; width:100%; align-items:center; gap:8px; margin:10px 0 0; padding:10px 12px; border:1px solid #D9D9D9; border-left:3px solid #002B55; background:#F7F7F7; font:600 13px/1.3 Arial,Helvetica,sans-serif; color:#002B55; text-align:left; cursor:pointer}
+  .mbar span{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .mbar span.st{margin-left:auto; color:#B85A00; font-weight:700}
+  .mbar::after{content:"▾"; color:#002B55; flex:0 0 auto}
+  body.sum-open .mbar::after{content:"▴"}
+  .shell{display:flex; flex-direction:column; gap:18px; padding-top:14px}
+  .side{order:-1; display:none; grid-template-columns:minmax(0,1fr)}
+  body.sum-open .side{display:grid}
+  .form, .form.narrow, .cargo-wrap{max-width:none}
+  .fr > label{letter-spacing:.02em}
+  .fr select, .fr input[type=text], .fr input[type=number], table.cargo input[type=number], table.cargo td select{font-size:16px!important; height:34px}
+  .fr{min-height:36px}
+  .frw > .btn.info{flex:0 0 24px; width:24px; height:24px}
+  .cks{margin-left:0; gap:8px 12px}
+  .ck{min-height:34px}
+  .cargo-wrap{overflow-x:auto; -webkit-overflow-scrolling:touch; margin-right:-14px; padding-right:14px}
+  table.cargo{min-width:560px}
+  table.cargo td:first-child, table.cargo th:first-child{position:sticky; left:0; background:#fff; z-index:1}
+  .rowdel{width:34px; height:34px}
+  .sec-top{grid-template-columns:minmax(0,1fr); gap:6px}
+  .sec-cols, .cols2, .grid2, .grid3{grid-template-columns:minmax(0,1fr)!important}
+  #sec-products, #sec-alt, #trans, #layers{overflow-x:auto}
+  .plan-ctl{gap:4px 16px}
+  .plan-ctl .frw{flex:1 1 100%}
+  #diagram{overflow:auto; -webkit-overflow-scrolling:touch}
+  #diagram svg{width:100%; height:auto}
+  #checks{padding:8px 10px 12px}
+  /* Compare: one card per method */
+  table.mcmp.main, table.mcmp.main tbody{display:block}
+  table.mcmp.main thead{display:none}
+  table.mcmp.main tr{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px 6px; padding:12px 6px; border-bottom:1px solid #D9D9D9}
+  table.mcmp.main td{display:block; border:0!important; padding:0!important; background:none!important}
+  table.mcmp.main tr.lead, table.mcmp.main tr.sel{background:#DCE8F4}
+  table.mcmp.main td.mname{grid-column:1/-1}
+  table.mcmp.main td.d{text-align:center}
+  table.mcmp.main td.d::before{display:block; font-size:11px; color:#4E5A66; margin-bottom:2px}
+  table.mcmp.main td.d:nth-child(2)::before{content:"Forward"} table.mcmp.main td.d:nth-child(3)::before{content:"Rearward"} table.mcmp.main td.d:nth-child(4)::before{content:"Sideways"}
+  table.mcmp.main td:nth-child(5){grid-column:1/3}
+  table.mcmp.main td.t{grid-column:3; text-align:right}
+  table.mcmp.main td.sel{grid-column:1/-1; text-align:left}
+  table.mcmp.main td.sel input{width:22px; height:22px}
+  table.mcmp.main td.sel:has(input)::after{content:"Show in the load plan"; font-size:13px; color:#002B55; margin-left:8px; vertical-align:5px}
+  table.mcmp:not(.main){display:block; overflow-x:auto}
+  .modal-box{width:calc(100vw - 20px)!important; max-width:none!important; max-height:calc(100vh - 40px)}
+  footer.bottom{margin-top:18px}
+  table.mcmp.main td{width:auto!important; max-width:none!important; min-width:0!important}
+  table.mcmp.main td.d .sm{text-align:center}
+  table.mcmp.main td.sel{white-space:nowrap}
+  #trans .tier-body{display:grid; grid-template-columns:minmax(0,1fr); gap:12px}
+  #trans .tier-rows{width:100%}
+  #trans .sk{justify-self:center}
+  #layers .tier-body{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px}
+  table.cmp.pick{min-width:520px}
+  table.cmp.pick th:first-child, table.cmp.pick td:first-child{white-space:nowrap}
+}
+</style></head><body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><img class="icon" id="brand-icon" alt=""><span class="title"><span class="w1">Cargo</span> <span class="w2">Securement</span> <span class="w1">Intelligence</span></span></div>
+    <nav class="acts" id="tabs-right" aria-label="File and report"></nav>
+  </header>
+  <nav class="tabbar" aria-label="Calculator sections"><div class="grp" id="tabs"></div></nav>
+  <input type="file" id="import-file" accept=".json,application/json" hidden>
+
+  <button type="button" class="mbar" id="mbar" aria-expanded="false" aria-controls="side"></button>
+  <div class="shell">
+  <main class="stage">
+    <section class="tabpane" id="tab-route">
+      <div class="form inp">
+        <div class="frw"><div class="fr"><label for="shipper">Shipper</label><input id="shipper" type="text" autocomplete="off"></div></div>
+        <div class="frw tight"><div class="fr"><label for="mode">Route</label><select id="mode"></select></div><button class="btn info" type="button" data-info="sea" aria-haspopup="dialog" aria-label="Route information">i</button></div>
+        <div class="frw" id="sea-f"><div class="fr"><label for="sea">Sea area</label><select id="sea"></select></div><button class="btn info" type="button" data-info="sea" aria-haspopup="dialog" aria-label="Sea area information">i</button></div>
+        <div class="frw tight"><div class="fr"><label for="ctulen">CTU</label><select id="ctulen"></select></div><button class="btn info" type="button" data-info="ctu" aria-haspopup="dialog" aria-label="Transport unit information">i</button></div>
+        <div class="cks" id="ctu-toggles"><label class="ck toggle" for="ctu-hc"><input type="checkbox" id="ctu-hc">HC</label><label class="ck toggle" for="ctu-rf"><input type="checkbox" id="ctu-rf">RF</label><label class="ck toggle" for="ctu-pw"><input type="checkbox" id="ctu-pw">PW</label><label class="ck toggle" for="ctu-ot"><input type="checkbox" id="ctu-ot">OT</label><span id="ctu-name" hidden></span></div>
+        <div class="frw" id="body-f"><div class="fr"><label for="body">Trailer body</label><select id="body"></select></div><button class="btn info" type="button" data-info="body" aria-haspopup="dialog" aria-label="Trailer body information">i</button></div>
+        <div class="frw tight"><div class="fr"><label for="floorcond">Floor</label><select id="floorcond"></select></div><button class="btn info" type="button" data-info="floorcond" aria-haspopup="dialog" aria-label="Floor condition information">i</button></div>
+        <div class="frw tight"><div class="fr"><label for="friction">Friction</label><select id="friction"></select></div><button class="btn info" type="button" data-info="friction" aria-haspopup="dialog" aria-label="Friction information">i</button></div>
+        <div class="frw tight"><div class="fr"><label for="fricup" title="Friction between the upper and the lower pallet of a double stack">Tier friction</label><select id="fricup"></select></div><button class="btn info" type="button" data-info="friction" aria-haspopup="dialog" aria-label="Tier friction information">i</button></div>
+        <div class="frw" id="custom-f"><div class="fr"><label for="mucustom">Certified μ / tilt °</label><span class="pair"><input id="mucustom" type="number" min="0" max="1.5" step="0.01" placeholder="μ"><input id="tilt" type="number" min="0" max="80" step="0.5" placeholder="tilt °"></span></div></div>
+        <div class="frw tight"><div class="fr"><label for="wallsurf" title="Where the adhesive run of the strips is bonded">Wall surface</label><select id="wallsurf"></select></div><button class="btn info" type="button" data-info="application" aria-haspopup="dialog" aria-label="Application conditions information">i</button></div>
+        <div class="frw tight"><div class="fr"><label for="wallcond">Wall condition</label><select id="wallcond"></select></div></div>
+        <div class="frw"><div class="fr"><label for="apptemp" title="Temperature at the wall when the TY-GARD is applied">Apply temp °C</label><input id="apptemp" type="number" min="-60" max="80" step="1" placeholder="not stated"></div></div>
+      </div>
+    </section>
+
+    <section class="tabpane" id="tab-cargo" hidden>
+      <div class="form inp">
+        <div class="frw tight"><div class="fr"><label for="pallet">Pallet type</label><select id="pallet"></select></div><button class="btn info" type="button" data-info="pallet" aria-haspopup="dialog" aria-label="Pallet information">i</button></div>
+        <div class="frw tight"><div class="fr"><label for="commodity">Commodity</label><select id="commodity"></select></div><button class="btn info" type="button" data-info="commodity" aria-haspopup="dialog" aria-label="Commodity information">i</button></div>
+        <div class="cks"><label class="ck" for="dg"><input type="checkbox" id="dg">HazMat</label><label class="ck" for="bulkhead" title="A bulkhead (face board) covers the whole load face behind the band"><input type="checkbox" id="bulkhead">Bulkhead</label><label class="ck" for="multidrop" title="Cargo unloaded at more than one place: give each row its drop number"><input type="checkbox" id="multidrop">Multi-drop</label><label class="ck" for="tiersep" title="Plywood sheet between the tiers of a double stack (drums, IBCs)"><input type="checkbox" id="tiersep">Tier separator</label></div>
+        <div class="frw tight"><div class="fr"><label for="tsl" title="Transport stability level of the unit load">TSL</label><select id="tsl"></select></div><button class="btn info" type="button" data-info="tsl" aria-haspopup="dialog" aria-label="Transport stability level information">i</button></div>
+        <div class="frw pallet-only"><div class="fr"><label for="floor">Floor positions</label><select id="floor"></select></div><button class="btn info" type="button" data-info="floor" aria-haspopup="dialog" aria-label="Floor positions information">i</button></div>
+        <div class="frw"><div class="fr"><label for="frontgap" title="Free space between the front wall and the cargo; the forward direction is then held by REVERSE bands">Front gap cm</label><input id="frontgap" type="number" min="0" max="1200" step="1" placeholder="0 = against the front wall"></div></div>
+      </div>
+      <div class="inp cargo-wrap">
+        <div class="cks units" role="radiogroup" aria-label="Units"><label class="ck" for="units-m"><input type="radio" name="units" id="units-m" value="METRIC">Metric</label><label class="ck" for="units-i"><input type="radio" name="units" id="units-i" value="IMPERIAL">Imperial</label></div>
+        <table class="cargo">
+          <thead><tr><th></th><th>Qty</th><th class="fl-col" id="th-l">L (cm)</th><th class="fl-col" id="th-w">W (cm)</th><th id="th-h">H (cm)</th><th id="th-wt">WT (kg)</th><th class="mix-col">Type</th><th class="drop-col" title="Drop number: 1 = unloaded first (at the doors)">Drop</th><th title="Can carry another pallet on top and may be placed on top">Stack</th><th class="del-col"><button class="delall" type="button" id="cargo-clear" title="Delete all cargo rows">Delete all</button></th></tr></thead>
+          <tbody id="cargo"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="tabpane" id="tab-compare" hidden>
+      <div id="compare"></div>
+    </section>
+
+    <section class="tabpane" id="tab-plan" hidden>
+      <div class="plan-ctl">
+        <div class="frw" id="shift-pill"><div class="fr"><label for="ld-shift">Upper stack to rear</label><select id="ld-shift"></select></div></div>
+        <label class="ck" for="ld-sec"><input type="checkbox" id="ld-sec">Securement only</label>
+        <label class="ck" for="ld-low"><input type="checkbox" id="ld-low">Lower stack only</label>
+        <label class="ck" for="ld-up"><input type="checkbox" id="ld-up">Upper stack only</label>
+        <button class="btn line" type="button" id="ld-pdf">Create PDF</button>
+      </div>
+      <div hidden><select id="shift"></select><input type="checkbox" id="split"><input type="checkbox" id="showp"><div id="plan"></div></div>
+      <div class="plan-grid2">
+        <div class="plan-left" id="plan-side"><div id="plan-key"></div><div id="plan-legend"></div><div id="plan-cog"></div><div id="plan-split"></div><div id="plan-chart"></div></div>
+        <div id="diagram"></div>
+      </div>
+    </section>
+
+    <section class="tabpane" id="tab-sec" hidden>
+      <div class="sec-top">
+        <div class="form inp"><div class="frw"><div class="fr"><label for="msl">Safety factor</label><select id="msl"></select></div><button class="btn info" type="button" data-info="msl" aria-haspopup="dialog" aria-label="Safety factor information">i</button></div></div>
+        <div class="form inp"><div class="frw"><div class="fr"><label for="voidfill">Gap filler</label><select id="voidfill"></select></div></div><div class="frw"><div class="fr"><label for="bagtype">Dunnage bag</label><select id="bagtype"></select></div><button class="btn info" type="button" data-info="bagtype" aria-haspopup="dialog" aria-label="Dunnage bag information">i</button></div></div>
+        <div class="sec-link"><a href="#" data-goto="compare">Change on compare tab</a></div>
+      </div>
+      <div id="layers"></div>
+      <div id="trans"></div>
+      <div id="sec-products"></div>
+      <div id="sec-alt"></div>
+    </section>
+
+    <section class="tabpane" id="tab-check" hidden>
+      <div id="checks"></div>
+    </section>
+  </main>
+  <aside class="side" id="side" aria-label="Summary"></aside>
+  </div>
+  <footer class="bottom"><span class="frule" aria-hidden="true"></span></footer>
+</div>
+<div class="tip" id="tip" hidden></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal-box"><div class="modal-head"><h2 id="modal-title"></h2><button class="close" type="button" id="modal-close" aria-label="Close">×</button></div>
+  <div class="modal-body" id="modal-body"></div></div>
+</div>
+<!-- jsPDF 2.5.1 and AutoTable 3.8.2 (MIT licence), local copies so the PDF works offline -->
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/jspdf.plugin.autotable.min.js"></script>
+<!-- data: products, pallets, units, friction, commodities (edit here, no code; public data only) -->
+<script src="data/stowwise-data.js"></script>
+<!-- calculation engine (no page code) and the page -->
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+<!-- home-screen app: works offline once opened (only where the page is served over https, not inside claude.ai or the desktop app) -->
+<script>
+try{ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost") && !/claude\.ai|claudeusercontent/.test(location.hostname)) navigator.serviceWorker.register("sw.js").catch(()=>{}); }catch(e){}
+</script>
+</body>
+</html>
