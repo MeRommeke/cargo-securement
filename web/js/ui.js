@@ -454,25 +454,26 @@ const pdfRows = rows => rows.map(r=>r.map(pdfTxt));
 async function pdfReport(){
   const r = lastResult || compute(state);
   if (!r || !r.rows.length){ toast("Complete the data input and add cargo before creating a report.", true); return; }
+  if (checksFail(checkGroups(r))){ toast("Report cannot be completed. Please first correct the calculations", true); return; }
   const {jsPDF} = window.jspdf; const doc = new jsPDF({unit:"pt", format:"a4"});
+  const newPage = ()=>{ doc.addPage(); y = 50; };
   const PW = 595.28, PH = 841.89, PL = 40, CW = PW - 2*PL; let y = 0;
   const today = new Date().toLocaleDateString("en-GB", {day:"2-digit", month:"short", year:"numeric"});
   const prod = r.product, pf = Math.round(r.MSL_FACTOR*100), C = r.methods && r.methods.chosen, bandsAny = !C || C.bands.any, bandsLong = !C || C.bands.rear || C.bands.fwd;
   const leg = l=>l.name.replace(/^(Road|Rail)$/, m=>m.toLowerCase());
-  const tbl = (head, body, opt={})=>{ doc.autoTable({startY:y, head:[head.map(pdfTxt)], body:pdfRows(body), margin:{left:PL, right:PL}, theme:"grid", styles:{font:"helvetica", fontSize:8.5, cellPadding:3.5, lineColor:[217,217,217], lineWidth:0.5, textColor:[32,32,32]}, headStyles:{fillColor:SOFT, textColor:NAVY, fontStyle:"bold"}, alternateRowStyles:{fillColor:[255,255,255]}, ...opt}); y = doc.lastAutoTable.finalY + 14; };
-  const h2 = (t)=>{ if (y > PH - 120) { doc.addPage(); y = 50; } doc.setFont("helvetica","bold").setFontSize(12).setTextColor(...NAVY); doc.text(pdfTxt(t).toUpperCase(), PL, y); doc.setDrawColor(...GOLD).setLineWidth(1).line(PL, y+4, PL+CW, y+4); y += 18; };
+  const tbl = (head, body, opt={})=>{ doc.autoTable({startY:y, head:[head.map(pdfTxt)], body:pdfRows(body), margin:{left:PL, right:PL}, theme:"grid", styles:{font:"helvetica", fontSize:8.5, cellPadding:3.5, lineColor:[217,217,217], lineWidth:0.5, textColor:[32,32,32]}, headStyles:{fillColor:SOFT, textColor:NAVY, fontStyle:"bold"}, alternateRowStyles:{fillColor:[255,255,255]}, rowPageBreak:"avoid", ...opt}); y = doc.lastAutoTable.finalY + 14; };
+  const h2 = (t)=>{ if (y > 70) y += 16; if (y > PH - 120) { doc.addPage(); y = 50; } doc.setFont("helvetica","bold").setFontSize(12).setTextColor(...NAVY); doc.text(pdfTxt(t).toUpperCase(), PL, y); doc.setDrawColor(...GOLD).setLineWidth(1).line(PL, y+4, PL+CW, y+4); y += 18; };
   const para = (t, size=8.5, color=GREY)=>{ doc.setFont("helvetica","normal").setFontSize(size).setTextColor(...color); const lines = doc.splitTextToSize(pdfTxt(t), CW); if (y + lines.length*size*1.3 > PH - 60){ doc.addPage(); y = 50; } doc.text(lines, PL, y); y += lines.length*size*1.3 + 6; };
-  // header
-  try{ doc.addImage(ICON, "PNG", PL, 30, 40, 40*ICON_AR, "icon", "FAST"); }catch(e){}
-  doc.setFont("helvetica","bold").setFontSize(17).setTextColor(...NAVY); doc.text("Cargo", PL + 48, 54);
-  doc.setTextColor(...GOLD); doc.text("Securement", PL + 48 + doc.getTextWidth("Cargo "), 54);
-  doc.setTextColor(...NAVY); doc.text("Intelligence", PL + 48 + doc.getTextWidth("Cargo Securement "), 54);
-  doc.setFont("helvetica","bold").setFontSize(16).setTextColor(...NAVY); doc.text("SECUREMENT CALCULATION", PW-PL, 48, {align:"right"});
-  doc.setFontSize(9).setTextColor(...VIOLET); doc.text("CARGO SECUREMENT · IMO/ILO/UNECE CTU CODE 2014", PW-PL, 62, {align:"right"});
-  doc.setFont("helvetica","normal").setFontSize(8.5).setTextColor(...GREY);
-  doc.text([`Date: ${today}`, `Shipper: ${state.customer || "–"}`, `Reference: ${state.reference || "–"}`], PW-PL, 78, {align:"right"});
-  doc.setDrawColor(...NAVY).setLineWidth(1.2).line(PL, 118, PL+CW, 118);
-  y = 136;
+  // header (10 Dec 2026): title, code line, then date / shipper / reference with the values aligned
+  doc.setFont("helvetica","bold").setFontSize(20).setTextColor(...NAVY); doc.text("Cargo", PL, 52);
+  doc.setTextColor(...GOLD); doc.text("Securement", PL + doc.getTextWidth("Cargo "), 52);
+  doc.setTextColor(...NAVY); doc.text("Intelligence", PL + doc.getTextWidth("Cargo Securement "), 52);
+  doc.setFont("helvetica","bold").setFontSize(9.5).setTextColor(...NAVY); doc.text("IMO-ILO-UNECE CTU CODE 2014", PL, 68);
+  doc.setFont("helvetica","normal").setFontSize(9).setTextColor(32,32,32);
+  [["Date", today], ["Shipper", state.customer || "–"], ["Ref.", state.reference || "–"]].forEach(([k, v], i)=>{
+    doc.text(k, PL, 90 + i*13); doc.text(":", PL + 46, 90 + i*13); doc.text(pdfTxt(String(v)), PL + 56, 90 + i*13); });
+  doc.setDrawColor(...NAVY).setLineWidth(1.2).line(PL, 130, PL+CW, 130);
+  y = 150;
   // scenario
   h2("Scenario");
   tbl(["Input","Value"], [
@@ -489,10 +490,8 @@ async function pdfReport(){
     ["Gap filler", (DATA.voidFillers[state.voidfill] || DATA.voidFillers.AIRBAG).label + (state.tiersep ? " · tier separator (plywood) between the tiers" : "")],
     ["Dangerous goods", state.dg], ["Temperature controlled", r.temp], ...(bandsAny ? [["Band strips", `${r.stripLen} cm (${r.adhLen} cm adhesive + ${r.tailLen} cm tail)`], ["Strip set-back", "0 cm – strips bonded up to the load face"]] : []),
   ]);
-  // every check of the Check tab, so a failed calculation cannot go out looking clean
-  { const CG = checkGroups(r), bad = checksFail(CG), lab = {ok:"OK", nok:"NOT OK", chk:"CHECK", inf:"note", off:"-"};
-    h2(bad ? "Checks – to be resolved before proceeding" : "Checks – all OK");
-    tbl(["Page","Status","Check"], CG.flatMap(g=>g.items.map(([s,t])=>[g.title, lab[s] || s, t])), {columnStyles:{0:{cellWidth:80}, 1:{cellWidth:52}}, didParseCell:d=>{ if (d.section === "body" && d.column.index === 1 && /NOT OK|CHECK/.test(d.cell.raw)){ d.cell.styles.textColor = /NOT OK/.test(d.cell.raw) ? RED : ORANGE; d.cell.styles.fontStyle = "bold"; } }}); }
+  // page 2: securement per direction, material, comparison (10 Dec 2026: the checks are not printed – a report is only made when all pass)
+  newPage();
   // securement per direction – the user's choice (Compare tab)
   if (C){
     const dn = {fwd:"Forward", rear:"Rearward", side:"Sideways"};
@@ -500,12 +499,18 @@ async function pdfReport(){
     tbl(["Direction","Method","Held by","Status"], ["fwd","rear","side"].map(d=>{ const x = C.status[d]; return [dn[d], x.name, x.by, x.none ? "NOT CHOSEN" : x.hold ? "OK" : "NOT OK"]; }),
       {didParseCell:d=>{ if (d.section === "body" && d.column.index === 3 && /NOT OK/.test(d.cell.raw)){ d.cell.styles.textColor = RED; d.cell.styles.fontStyle = "bold"; } }});
     h2("Material per load");
-    tbl(["Item","Quantity","For"], [...(C.mat.length ? C.mat.map(m=>[`${m.what}${m.sku ? ` (${m.sku})` : ""}${m.note ? ` – ${m.note}` : ""}`, m.q, String(m.dir || "").split("/").map(d=>dn[d] || d).join(", ")]) : [["No securing material – the walls hold every direction", "–", "–"]]), ["Installation time (estimate)", C.time, ""]]);
+    const FM = faceMat(r).map(([w, q, d])=>[w, q, dn[d]]);
+    tbl(["Item","Quantity","For"], [...(C.mat.length || FM.length ? [...C.mat.map(m=>[`${m.what}${m.sku ? ` (${m.sku})` : ""}${m.note ? ` – ${m.note}` : ""}`, m.q, String(m.dir || "").split("/").map(d=>dn[d] || d).join(", ")]), ...FM] : [["No securing material – the walls hold every direction", "–", "–"]]), ["Installation time (estimate)", timeWithFace(r, C), ""]]);
     h2("Compared with other methods");
+    const mark = d=>{ if (d.section !== "body" || d.column.index < 1 || d.column.index > 3 || !/^[VX]$/.test(d.cell.raw)) return;
+      const cx = d.cell.x + d.cell.width/2, cy = d.cell.y + d.cell.height/2; doc.setDrawColor(...GOLD).setLineWidth(1.6);
+      if (d.cell.raw === "V"){ doc.line(cx - 4.5, cy, cx - 1.2, cy + 3.5); doc.line(cx - 1.2, cy + 3.5, cx + 5, cy - 4); }
+      else { doc.line(cx - 4, cy - 4, cx + 4, cy + 4); doc.line(cx - 4, cy + 4, cx + 4, cy - 4); } };
     tbl(["Method","Forward","Rearward","Sideways","Material per load","Installation time"], r.methods.rows.map(m=>[m.name + (m.id === "adhesive" ? " (lead)" : ""),
-      ...["fwd","rear","side"].map(d=>m.dirs ? (m.dirs[d].hold ? "holds" : "no") : "–"),
+      ...["fwd","rear","side"].map(d=>m.dirs ? (m.dirs[d].hold ? "V" : "X") : "–"),
       m.available ? ((m.cmpMat || []).filter(x=>!/^buckles/.test(x.what)).map(x=>`${x.q} × ${x.what.replace(/ \((2 × .*|610 cm.*)\)$/, "")}`).join("; ") || "no material") : "not used in this unit", m.available ? (m.time || "–") : "–"]),
-      {columnStyles:{4:{cellWidth:190}}});
+      {columnStyles:{1:{halign:"center", cellWidth:52}, 2:{halign:"center", cellWidth:52}, 3:{halign:"center", cellWidth:52}, 4:{cellWidth:170}},
+       didParseCell:d=>{ if (d.section === "body" && d.column.index >= 1 && d.column.index <= 3 && /^[VX]$/.test(d.cell.raw)) d.cell.styles.textColor = [255,255,255]; }, didDrawCell:mark});
     para("Material and estimated installation time per method for the same load; gap filling across the width is the same for every method and not counted. No prices are kept in the calculator.", 7.5, GREY);
     for (const id of new Set(Object.values(C.dir))){
       if (!id || id === "adhesive") continue;
@@ -516,8 +521,9 @@ async function pdfReport(){
       if (T.basis) para(T.basis, 7.5, GREY);
     }
   }
-  // result
-  if (bandsLong) h2("TY-GARD required");
+  // page 3 (10 Dec 2026): "Cargo securement" as on the Securement tab – the TY-GARD result and the transversal securing together
+  newPage();
+  h2("Cargo securement");
   if (prod && bandsLong){
     doc.setFont("helvetica","bold").setFontSize(20).setTextColor(...NAVY); doc.text(prod.name, PL, y+6);
     doc.setFont("helvetica","normal").setFontSize(9).setTextColor(...GREY);
@@ -527,28 +533,13 @@ async function pdfReport(){
     const blk = (r.FL ? [r.bottom] : [r.bottom, r.upper]).flatMap((L,i)=>(L.blocks||[]).map((b,k)=>[r.FL ? "Cargo" : i ? "Upper" : "Bottom", k+1, `${b.x0.toFixed(2)} – ${b.x1.toFixed(2)} m`, b.rows, `${kg(b.m)} kg`, `${kg(b.F)} daN`, pct(b.use), `${Math.round(b.depth*100)} cm ${b.adhOK ? "OK" : "< " + r.adhLen + " cm"}`]));
     if (blk.length) tbl(["Tier","Block","From – face","Rows","Mass","F rearward","MSL used","Depth for adhesive run"], blk);
     para(`Direct securing toward the doors (Annex 7 §4.1.3): F = m·g·(cx − 0.75·μ·cz) on the worst leg; band MSL = ${pf} % of the stated breaking strength (${kg(prod.t)} daN per ${prod.name} band). A band sits at a block face and holds only the block behind it. Strips ${r.stripLen} cm (${r.adhLen} cm adhesive + ${r.tailLen} cm tail): tail overlap on the ${Math.round(r.ctu.W*100)} cm face ${Math.round(r.tailOverlap)} cm against a ${PATCH_LEN} cm patch${r.overlapOK ? "" : " – NOT sufficient"}. ${r.wallFront.ok ? "The forward direction is taken by the front wall." : `Front wall overloaded: forward direction secured with ${r.bottom.nF} × ${TG_REV.name} (bottom)${r.upper.W ? ` and ${r.upper.nF} × (upper)` : ""} at ${kg(r.revMsl)} daN MSL.`}${r.revCheck.filter(x=>!x.ok).map(x=>` REVERSE on the ${x.tier} tier not feasible: ${Math.round(x.free)} cm free wall, ${REV_FREE_WALL} cm needed.`).join("")}`);
-    h2("TY-GARD types");
-    tbl(["Product","MSL daN/band","Bottom bands","MSL used","Upper bands","MSL used","Bands/container"], r.compare.map(x=>[x.c.name, kg(x.c.msl), x.nB, r.bottom.W ? pct(x.useB) : "–", r.upper.W ? x.nU : "–", r.upper.W ? pct(x.useU) : "–", x.nB+x.nU]));
   }
-  // load plan: the same drawing as on the page (side view + loading patterns), rasterised
-  if (r.plan.length){
-    const png3 = await svgToPng(isoPlanSvg(r, {split: r.upperCount > 0 && !r.FL}), 1800);
-    if (png3){ const ih3 = CW*0.82*png3.h/png3.w; if (y + ih3 + 60 > PH - 60){ doc.addPage(); y = 50; } h2("Load plan – 3D view"); try{ doc.addImage(png3.data, "PNG", PL + CW*0.09, y, CW*0.82, ih3, undefined, "FAST"); y += ih3 + 8; }catch(e){} }
-    const png = await svgToPng(planSvg(r, true), 1800);
-    if (png){
-      const ih = CW*png.h/png.w; if (y + ih + 60 > PH - 60){ doc.addPage(); y = 50; }
-      h2("Load plan");
-      try{ doc.addImage(png.data, "PNG", PL, y, CW, ih, undefined, "FAST"); y += ih + 8; }catch(e){}
-      const key = planKeyRows(r);
-      if (key.length) tbl(["#","Key","Qty"], key.map((k,i)=>[i+1, k.label, k.qty]), {columnStyles:{0:{cellWidth:22}, 2:{cellWidth:50}}});
-      para(`${r.FL ? "Floor loaded" : r.CP ? "Custom pallets, packed from the front wall" : r.pal.key==="BP" ? `${r.layoutN} blockpallets in blocks of 4, leftover pallets lengthwise in pairs (green)` : `${r.layoutN}-pallet layout`}; side view from the right-hand wall, loading patterns from above. ${r.rearrangeNote || ""}`);
-    }
-  }
-  // transversal + checks
-  h2("Transversal securing and CTU Code checks");
+  // transversal securing (same page)
+  y += 12; if (y > PH - 200){ newPage(); }
+  doc.setFont("helvetica","bold").setFontSize(10).setTextColor(...NAVY); doc.text("TRANSVERSAL SECURING AND CTU CODE CHECKS", PL, y); y += 8;
   const b = r.bagRes, vT = Math.round(r.voidT*100), vL = Math.round(Math.max(0,r.voidL)*100);
   tbl(["Check","Result","Status"], [
-    ["Void across the width", `${vT} cm`, vT <= 15 ? "OK ≤ 15 cm" : "fill"],
+    ["Void across the width", `${vT} cm`, vT <= 15 ? "OK ≤ 15 cm" : b && b.ok ? `OK – ${b.filler ? "filled" : "airbag"}` : "fill"],
     ["Space at the doors", `${Math.round(r.doorGap*100)} cm – held by ${C ? C.status.rear.by : "the bands"}`, "–"],
     ["Gap fillers", b && b.filler ? `${b.count || 1} gaps over 15 cm – ${b.filler.label}` : b ? (b.pick ? `${b.count || 1} × ${b.pick.bg[8]} (Level ${b.pick.bg[7]}) ${b.pick.bg[0]} mm, one per gap over 15 cm · worst F ${kg(b.Fc)} daN of ${kg(b.pick.F)} daN` : "no dunnage bag fits") : "not required", b ? (b.ok ? "OK" : "NOK") : "OK"],
     ["Front wall", r.wallFront.open ? `cargo ${Math.round(r.frontGap*100)} cm from the front wall – forward ${kg(r.wallFront.need)} daN held by ${C ? C.status.fwd.by : `${r.revBands} × ${TG_REV.name}`}` : r.wallFront.unrated ? `${kg(r.wallFront.need)} daN – wall not rated` : `${kg(r.wallFront.need)} daN of ${kg(r.wallFront.cap)} daN (${leg(r.wallFront.leg)})`, r.wallFront.unrated ? "check" : r.wallFront.ok ? "OK" : "NOK"],
@@ -564,9 +555,24 @@ async function pdfReport(){
       [`${prod.name} (2 × ${r.stripLen} cm strips + patch)`, r.stdBands],
       ...(r.revBands ? [[`${TG_REV.name} (610 cm, no patch)`, r.revBands]] : []),
       ["Band material", `${((2*r.stripLen*r.stdBands + TG_REV.len*r.revBands)/100).toFixed(1)} m`],
-      ...(r.bagRes && r.bagRes.pick ? [[fillLabel(r), r.bagRes.count || 1]] : [])]);
+      ...(r.bagRes && r.bagRes.pick ? [[fillLabel(r), r.bagRes.count || 1]] : []), ...faceMat(r).map(([w, q])=>[w, q])]);
   }
-  // basis
+  // load plan (10 Dec 2026): the load and securement diagram of the Load Plan tab, in its own colours; no side or top views
+  if (r.plan.length){
+    newPage();   // page 4: load diagram and key
+    const key = ldKey(r);
+    const svg = `<svg viewBox="340 66 870 650" style="font-family:Arial,Helvetica,sans-serif"><rect x="340" y="66" width="870" height="650" fill="#fff"/>${ldDrawing(r, false, null, key)}</svg>`;
+    const png = await svgToPng(svg, 1800);
+    if (png){
+      const iw = CW, ih = iw*png.h/png.w; if (y + ih + 90 > PH - 60){ doc.addPage(); y = 50; }
+      h2("Load plan");
+      try{ doc.addImage(png.data, "PNG", PL, y, iw, ih, undefined, "FAST"); y += ih + 8; }catch(e){}
+    } else h2("Load plan");
+    if (key.length) tbl(["#","Key","Qty"], key.map(([lab, q], i)=>[i+1, lab, q != null ? `× ${q}` : ""]), {columnStyles:{0:{cellWidth:22}, 2:{cellWidth:50}}});
+    if (r.rearrangeNote) para(r.rearrangeNote);
+  }
+  // last pages: basis of calculation and disclaimer
+  newPage();
   h2("Basis of calculation");
   tbl(["Topic","Item","Value"], basisRows(r).filter(([h])=>bandsAny || !/^Band|^Application/.test(h)).flatMap(([h, rows])=>rows.map(([k,v])=>[h, k, v])), {columnStyles:{0:{cellWidth:90}, 1:{cellWidth:130}}});
   h2("Disclaimer");
@@ -645,6 +651,8 @@ async function buildPdf(){
 }
 $("dl-pdf").onclick = ()=>{
   if (!inputComplete(state) || !state.rows.some(r=>r.qty>0 && r.wt>0)){ toast("Complete the data input and add cargo before creating a report.", true); return; }
+  { const r = lastResult || compute(state);   // 10 Dec 2026: no report while a check is NOT OK
+    if (r && checksFail(checkGroups(r))){ openDialog("Report", `<div class="rform"><p style="margin:0">Report cannot be completed. Please first correct the calculations</p><div class="actions"><button class="btn primary" type="button" id="dlg-yes">OK</button></div></div>`); $("dlg-yes").onclick = closeInfo; $("dlg-yes").focus(); return; } }
   openReport("pdf");
 };
 
@@ -1499,7 +1507,7 @@ function checkGroups(r){
   a(r.capPct <= 1 ? "ok" : "nok", `Cargo ${kg(r.totalWt)} kg = ${pct(r.capPct)} of the maximum payload of ${kg(r.ctu.pay)} kg`);
   if (!r.plan.length){ a("nok", "No load plan could be built for this cargo"); return G; }
   if (!COMMODITY[state.commodity]) a("inf", "Commodity not selected – pick it on the Cargo tab to add its checks");
-  for (const x of (r.comChecks || [])) a(x.status, x.txt);
+  for (const x of (r.comChecks || [])){ a(x.status, x.txt); if (x.status === "chk") G[G.length - 1].items[G[G.length - 1].items.length - 1].remind = true; }   // commodity reminders: checked on site, they do not stop the report
   if (!(r.comChecks || []).some(x=>/\(TSL\)|TSL \d/.test(x.txt))) a(state.tsl ? "ok" : "inf", state.tsl ? `Unit load stability: TSL ${state.tsl}` : "Unit load stability (TSL) not stated");
   if (state.dg === "YES") a("inf", "Dangerous goods: pack, segregate and placard according to the IMDG Code; dunnage bags are not accepted for dangerous goods on North American rail");
   if (state.tiersep) a("inf", "Tier separator (plywood) between the tiers – take it into account in the tier friction");
@@ -1557,7 +1565,7 @@ function checkGroups(r){
 }
 const fillLabel = r => r.bagRes && r.bagRes.filler ? r.bagRes.filler.label : r.bagRes && r.bagRes.pick ? `Dunnage bag L${r.bagRes.pick.bg[7]} – ${r.bagRes.pick.bg[0]} mm` : "";
 const caps_rank = p => BANDS.findIndex(x=>x.name===p.name);
-const checksFail = G => G.some(g=>g.items.some(([s])=>s === "nok" || s === "chk"));
+const checksFail = G => G.some(g=>g.items.some(it=>it[0] === "nok" || (it[0] === "chk" && !it.remind)));
 function rulesetHtml(r){
   const R = RULESET;
   let legs = [];
@@ -1661,15 +1669,69 @@ function methodLabel(r){
   if (ids.length === 1) return ids[0] === "adhesive" && r.product ? r.product.name : short[ids[0]];
   return ids.map(id=>tiny[id]).join(" + ");
 }
+// ---- securement items on the banded faces (10 Dec 2026, after the approved diagrams of the Load Diagram Tool):
+//      I-beam bulkhead (FIBC, loose drums), corner protectors (IBC, crates, drums on pallets), honeycomb in the face gaps between IBCs,
+//      and a bulkhead under the REVERSE bands on an open front face
+function ldFaceItems(r){
+  const out = {faces:[], rev:[], shape:"carton"}; if (!r || !r.plan || !r.plan.length) return out;
+  const u0 = r.PK ? (r.plan[0].st || [])[0] : r.plan[0].lower; out.shape = u0 ? ldShape(r, u0.id) : "carton";
+  const C = r.methods && r.methods.chosen, bandsOn = r.product && r.stdBands && (!C || C.bands.rear), revOn = r.product && r.revBands && (!C || C.bands.fwd);
+  const unitsOf = up=>r.plan.filter(p=>up ? !!p.upper : true);
+  const tierFaces = (tier, up)=>{ if (!tier || !tier.W || !tier.blocks) return;
+    for (const blk of tier.blocks){ if (blk.x1 == null) continue; const e = blk.wrap ? blk.wrap.x1 : blk.x1;
+      const us = unitsOf(up).filter(p=>Math.abs(p.x + p.l - e) < 0.03).sort((a, b)=>a.y - b.y); if (!us.length) continue;
+      const gaps = []; for (let i = 1; i < us.length; i++){ const g0 = us[i-1].y + us[i-1].w, g1 = us[i].y; if (g1 - g0 > 0.02) gaps.push([g0, g1, Math.min(us[i-1].l, us[i].l)]); }
+      const base = up ? Math.max(...us.map(p=>+p.lower.h || 0)) : 0, top = up ? base + Math.max(...us.map(p=>+(p.upper && p.upper.h) || 0)) : (r.FL ? (blk.wrap && blk.wrap.h ? blk.wrap.h : (r.blockH || r.lowerH || 0)) : (r.lowerH || 0));
+      out.faces.push({e, up, b0:blk.wrap ? blk.wrap.y0 : us[0].y, b1:blk.wrap ? blk.wrap.y1 : us[us.length - 1].y + us[us.length - 1].w, gaps, base, top}); } };
+  if (bandsOn){ tierFaces(r.bottom, false); if (!r.FL) tierFaces(r.upper, true); }
+  if (revOn && r.bulkhead) for (const [tier, up] of [[r.bottom, false], ...(!r.FL ? [[r.upper, true]] : [])]){
+    if (!tier || !tier.blocks || !tier.blocks.length || tier.blocks[0].x0 == null) continue;
+    if (!(!r.wallFront.ok ? (tier.nF || 0) > 0 : (up && !!tier.rev))) continue;
+    const x0 = tier.blocks[0].x0, us = unitsOf(up).filter(p=>Math.abs(p.x - x0) < 0.03); if (!us.length) continue;
+    const base = up ? Math.max(...us.map(p=>+p.lower.h || 0)) : 0, top = up ? base + Math.max(...us.map(p=>+(p.upper && p.upper.h) || 0)) : (r.FL ? (r.blockH || r.lowerH || 0) : (r.lowerH || 0));
+    out.rev.push({x0, up, b0:Math.min(...us.map(p=>p.y)), b1:Math.max(...us.map(p=>p.y + p.w)), base, top}); }
+  // loose big bags double stacked: one I-beam of 249 cm covers both tiers of a face (Kemira 26-10-AJ-TGDS-006)
+  if (r.isFibc && r.pal && r.pal.key === "FIBC") for (const f of out.faces.filter(x=>x.up)){ const lo = out.faces.find(x=>!x.up && Math.abs(x.e - f.e) < 0.05);
+    if (lo && f.top <= 252){ lo.top = Math.max(lo.top, f.top); lo.merged = true; out.faces.splice(out.faces.indexOf(f), 1); } }
+  out.ibeam = r.bulkType === "ibeam"; out.corners = ["ibc", "crate", "drumpal"].includes(out.shape) ? out.faces.length*2 : 0;
+  out.honey = out.shape === "ibc" ? out.faces.reduce((n, f)=>n + f.gaps.length, 0) : 0;
+  return out;
+}
+// the face items as material lines [what, quantity, direction] for the "Material per load" tables (Compare tab and PDF)
+function faceMat(r){
+  const FI = ldFaceItems(r), out = [];
+  if (r.bulkhead && FI.faces.length) out.push([FI.ibeam ? (r.isFibc ? "I-BEAM bulkhead 122 × 249 cm – upright in the middle of the face, under the bands" : "I-BEAM bulkhead over the width of the drums, under the bands") : "Bulkhead (board) over the width of the cargo, under the bands", FI.faces.length, "rear"]);
+  if (FI.rev.length) out.push([FI.ibeam ? "I-BEAM bulkhead on the front face, under the REVERSE bands" : "Bulkhead (board) on the front face, under the REVERSE bands", FI.rev.length, "fwd"]);
+  if (FI.corners) out.push(["Corner protector on the outer edges of the banded face", FI.corners, "rear"]);
+  if (FI.honey) out.push(["Honeycomb / suitable void filler between the units of the face row", FI.honey, "rear"]);
+  return out;
+}
+// installation time with the face items added
+const timeWithFace = (r, C)=>fmtMinutes((C ? C.minutes || 0 : 0) + installMinutes(faceMat(r).map(([what, q])=>({what, q}))));
 function ldKey(r){
   const k = [], p = r.product, pk = r.bagRes && r.bagRes.pick, C = r.methods && r.methods.chosen;
   if (p && r.stdBands && (!C || C.bands.rear)) k.push([`${p.name} + ${p.patch}`, r.stdBands, "band"]);
   if (p && r.revBands && (!C || C.bands.fwd)) k.push([(r.revProd || TG_REV).name, r.revBands, "rev"]);
   if (C) for (const m of C.mat) if (m.method !== "gap filling" && !/^TY-GARD|^TY-PATCH|^buckles/.test(m.what)) k.push([m.what, m.q, SEC_KIND(m.what)]);
+  const FI = ldFaceItems(r);
+  if (r.bulkhead && FI.faces.length) k.push([FI.ibeam ? (r.isFibc ? "I-BEAM bulkhead 122 × 249 cm, upright in the middle of the face, under the bands" : "I-BEAM bulkhead over the width of the drums, under the bands") : "Bulkhead (board) over the width of the cargo, under the bands", FI.faces.length, "bulk"]);
+  if (FI.rev.length) k.push([`${(r.revProd || TG_REV).name} bulkhead – ${FI.ibeam ? "I-BEAM bulkhead" : "board"} on the front face, under the REVERSE bands`, FI.rev.length, "rbulk"]);
+  if (FI.corners) k.push(["Corner protector on the outer edges of the banded face", FI.corners, "corner"]);
+  if (FI.honey) k.push(["Honeycomb / suitable void filler between the units of the face row", FI.honey, "honey"]);
   if (pk) k.push([r.bagRes.filler ? r.bagRes.filler.label : `DUNNAGE BAG – L${pk.bg[7]} – ${pk.bg[0].replace(/\s*x\s*/i, " × ")} mm`, r.bagRes.count || 1, "bag"]);
   return k;
 }
 
+// ---- which shape a cargo unit is drawn as: the load type first (IBC, FIBC, loose drums), then the commodity of the pallet load
+function ldShape(r, id){
+  const row = (r.rows || []).find(x=>x.id === id) || {}, pk = r.pal && r.pal.ibc ? "IBC" : r.pal && r.pal.key === "MIX" && PALLETS[row.type] ? PALLETS[row.type].key : r.pal && r.pal.key;
+  if (pk === "IBC") return "ibc"; if (pk === "FIBC") return "fibc"; if (pk === "DRUM") return "drum";
+  const c = state.commodity || "";
+  if (/^IBC/.test(c)) return "ibc"; if (/^FIBC/.test(c)) return "fibc"; if (/^Drums/.test(c)) return r.FL ? "drum" : "drumpal";
+  if (/^Bags/.test(c)) return "bags"; if (/^Kegs/.test(c)) return "kegs"; if (/^Jerrycans/.test(c)) return "pails"; if (/^Crates/.test(c)) return "crate";
+  if (/^Coils/.test(c)) return "coil"; if (/^Rolls|^Reels/.test(c)) return "roll"; if (/^Bales/.test(c)) return "bale";
+  return "carton";
+}
 // ---- the isometric view: every solid is an axis-aligned box (a = distance from the doors, b = across, z = height in cm), painted back to front
 function ldIso(r, cargoOn, box, view){
   // view: "lower" = bottom stack only, "upper" = upper stack only (at its real height in the unit), otherwise the whole load
@@ -1698,8 +1760,11 @@ function ldIso(r, cargoOn, box, view){
       const h = +u.h || 0; if (!(h > 0)) continue;
       if ((only === "lower" && ui > 0) || (only === "upper" && ui === 0)){ z += h; continue; }
       const a0 = Math.max(0.002, L - (p.x + p.l) + shr), a1 = L - p.x - shr, b0 = p.y + shr, b1 = Math.min(Wd - 0.002, p.y + p.w - shr), ph = palletised ? Math.min(palH, h*0.3) : 0;
-      if (ph) S.push({kind:"pallet", a0, a1, b0, b1, z0:z, z1:z + ph});
-      S.push({kind:"cargo", a0:a0 + (ph ? 0.015 : 0), a1:a1 - (ph ? 0.015 : 0), b0:b0 + (ph ? 0.015 : 0), b1:b1 - (ph ? 0.015 : 0), z0:z + ph, z1:z + h, id:u.id, fl:!!r.FL});
+      const shape = ldShape(r, u.id), loose = shape === "fibc" && r.pal && r.pal.key === "FIBC", php = loose ? 0 : ph;
+      if (php) S.push({kind:"pallet", a0, a1, b0, b1, z0:z, z1:z + php, steel:shape === "ibc"});
+      // loose drums double stacked: a tier separator (board) on top of the lower drum
+      if (ui > 0 && (shape === "drum" || (loose && r.FL))) S.push({kind:"sep", a0:a0 - 0.008, a1:a1 + 0.008, b0:b0 - 0.008, b1:b1 + 0.008, z0:z - 1, z1:z + 1.5});
+      S.push({kind:"cargo", shape, a0:a0 + (php ? 0.015 : 0), a1:a1 - (php ? 0.015 : 0), b0:b0 + (php ? 0.015 : 0), b1:b1 - (php ? 0.015 : 0), z0:z + php + (ui > 0 && shape === "drum" ? 1.5 : 0), z1:z + h, id:u.id, fl:!!r.FL});
       z += h;
     }
   }
@@ -1735,11 +1800,14 @@ function ldIso(r, cargoOn, box, view){
   const tierBands = (tier, bh, isUpper)=>{
     if (!r.product || !tier || !tier.W || !tier.blocks || !bh) return;
     const bands = bandsToDraw(r, bh, isUpper ? (r.upperH || 0) : (r.lowerH || r.blockH || 0));
+    const tierH = isUpper ? (r.upperH || 0) : (r.lowerH && !r.FL ? r.lowerH : (r.blockH || r.lowerH || 0));
     for (const blk of tier.blocks){
       if (blk.x1 == null) continue;
       if (blk.wrap){   // single pallet at the doors (user drawing 6 Dec 2026): strips beside the last full row, tails angled in, patch on its face
         const w = blk.wrap, aF = L - w.xf, aS = L - w.x1 - 0.010, run = [aF - 0.010, Math.min(L, aF + adh)];
         for (const [z0, z1] of bands){
+          // floor loaded: a band above the low stacks of the last row crosses the face of the last full row (10 Dec 2026)
+          if (w.h != null && z0 >= w.h - 1e-6){ barrier(faceSegs(unitsOf(isUpper), true, w.xf), true, z0, z1, adh, ["face", "strip"], 0); continue; }
           S.push({kind:"strip", a0:run[0], a1:run[1], b0:-0.014, b1:-0.004, z0, z1, near:true});
           S.push({kind:"strip", a0:run[0], a1:run[1], b0:Wd + 0.004, b1:Wd + 0.014, z0, z1});
           S.push({kind:"face", a0:aS, a1:aS + 0.009, b0:w.y0, b1:w.y1, z0, z1, label:false}); planes.push({a0:aS, a1:aS + 0.009, b0:w.y0, b1:w.y1, z0, z1});
@@ -1762,6 +1830,23 @@ function ldIso(r, cargoOn, box, view){
   const bhUp = r.bandHeightsUpper;
   if (!CH || CH.bands.rear){ if (only !== "upper") tierBands(r.bottom, r.bandHeights, false);
   if (!r.FL && only !== "lower") tierBands(r.upper, bhUp, true); }
+  // ---- face items: bulkhead (board or I-beam), corner protectors, honeycomb in the gaps of the face row, bulkhead on the open front face
+  const FI = ldFaceItems(r), see = f=>!only || (only === "upper") === f.up;
+  const ibeamPanel = (aF, aB, bm, f)=>{ const w = r.isFibc ? Math.min(1.22, f.b1 - f.b0 - 0.04) : f.b1 - f.b0 - 0.02, b0 = r.isFibc ? bm - w/2 : f.b0 + 0.01;
+    return {a0:aF, a1:aB, b0, b1:b0 + w, z0:f.base + 3, z1:f.base + Math.max(20, Math.min(r.isFibc ? 249 : f.top - f.base, f.top - f.base) - (r.isFibc ? 2 : 8))}; };
+  for (const f of FI.faces){ if (!see(f)) continue; const aF = L - f.e;
+    if (r.bulkhead){ const o = FI.ibeam ? ibeamPanel(aF - 0.009, aF - 0.002, (f.b0 + f.b1)/2, f) : {a0:aF - 0.009, a1:aF - 0.002, b0:f.b0 + 0.01, b1:f.b1 - 0.01, z0:f.base + 4, z1:f.base + Math.max(20, f.top - f.base - 8)};
+      S.push({kind:"bulk", ibeam:FI.ibeam, ...o}); if (!targets.bulk) targets.bulk = {a:o.a0, pt:P(o.a0, o.b0 + (o.b1 - o.b0)*0.22, (o.z0 + o.z1)*0.5)}; }
+    if (FI.corners) for (const [edge, dir] of [[f.b0, 1], [f.b1, -1]]){ const z0 = f.base + 2, z1 = f.top - 2, w = 0.07;
+      const face = {kind:"corner", a0:aF - 0.0045, a1:aF - 0.0008, b0:dir > 0 ? edge : edge - w, b1:dir > 0 ? edge + w : edge, z0, z1};
+      const side = {kind:"corner", a0:aF - 0.0045, a1:aF + w, b0:dir > 0 ? edge - 0.0045 : edge + 0.0008, b1:dir > 0 ? edge - 0.0008 : edge + 0.0045, z0, z1};
+      S.push(face, side); if (!targets.corner || dir > 0) targets.corner = targets.corner || {a:aF, pt:P(aF - 0.004, edge + 0.03, z0 + (z1 - z0)*0.12)}; }
+    if (FI.honey) for (const [g0, g1, len] of f.gaps){ const o = {kind:"honey", a0:aF + 0.002, a1:aF + Math.min(len, 1.0) - 0.02, b0:g0 + 0.004, b1:g1 - 0.004, z0:f.base + 4, z1:f.top - 3};
+      S.push(o); planes.push(o); if (!targets.honey) targets.honey = {a:o.a0, pt:P(o.a0 + 0.05, (o.b0 + o.b1)/2, o.z1)}; }
+  }
+  for (const f of FI.rev){ if (!see(f)) continue; const aN = L - f.x0;
+    const o = FI.ibeam ? ibeamPanel(aN + 0.002, aN + 0.009, (f.b0 + f.b1)/2, f) : {a0:aN + 0.002, a1:aN + 0.009, b0:f.b0 + 0.01, b1:f.b1 - 0.01, z0:f.base + 4, z1:f.base + Math.max(20, f.top - f.base - 8)};
+    S.push({kind:"bulk", ibeam:FI.ibeam, ...o}); if (!targets.rbulk) targets.rbulk = {a:o.a0, pt:P(o.a0, o.b0 - 0.01, (o.z0 + o.z1)*0.62)}; }
   // ---- REVERSE barrier: across the nose-side face of the first block, bonded on both walls toward the doors
   const need = !r.wallFront.ok, revLen = 1.83;
   const tierRev = (tier, bh, isUpper)=>{
@@ -1824,18 +1909,134 @@ function ldIso(r, cargoOn, box, view){
     const c = P(o.a0, bc, zc), fs = Math.max(5, Math.min(hz*zk*sc*0.42, wb*sc*0.86/(name.length*0.62)));
     return poly(pan, LD.patch, LD.bandSide, .6) + `<text transform="matrix(0.866,0.5,0,1,${n1(c[0])},${n1(c[1])})" x="0" y="${n1(fs*0.36)}" font-size="${n1(fs)}" font-weight="700" text-anchor="middle" style="fill:${LD.patchInk}">${esc(name)}</text>`;
   };
+  // ---- cargo shapes per load type / commodity (10 Dec 2026, after the Load Diagram Tool): the row colour stays the cargo colour
+  const E = "rgba(60,45,30,.5)", D2R = Math.PI/180;
+  const ring = (ac, bc, R, z, t0, t1, n = 28)=>{ const ps = []; for (let i = 0; i <= n; i++){ const t = (t0 + (t1 - t0)*i/n)*D2R; ps.push(P(ac + R*Math.cos(t), bc + R*Math.sin(t), z)); } return ps; };
+  const pl = (ps, col, w)=>`<polyline points="${pts(ps)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>`;
+  // an upright cylinder: door half, side half, top disc (135°–225° faces the doors, 225°–315° the near wall)
+  const cyl = (ac, bc, R, z0, z1, c, hoops)=>{
+    let s = poly([...ring(ac, bc, R, z0, 135, 225), ...ring(ac, bc, R, z1, 225, 135)], c[1], E, .5) + poly([...ring(ac, bc, R, z0, 225, 315), ...ring(ac, bc, R, z1, 315, 225)], c[2], E, .5);
+    for (const t of hoops || []) s += pl(ring(ac, bc, R, z0 + (z1 - z0)*t, 135, 315), "rgba(40,30,20,.45)", .9);
+    return s + poly(ring(ac, bc, R, z1, 0, 360), c[0], E, .5);
+  };
+  // n_a × n_b × n_z cylinders inside one unit, painted back to front
+  const cylGrid = (o, c, dia, layerH, kind)=>{
+    const na = Math.max(1, Math.round((o.a1 - o.a0 + 0.02)/dia)), nb = Math.max(1, Math.round((o.b1 - o.b0 + 0.02)/dia)), H = o.z1 - o.z0;
+    const nz = Math.max(1, Math.round(H/layerH)), lh = H/nz, R = Math.min(dia/2, Math.min((o.a1 - o.a0)/na, (o.b1 - o.b0)/nb)/2 - 0.006), cells = [];
+    for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) cells.push([o.a0 + (o.a1 - o.a0)*(i + 0.5)/na, o.b0 + (o.b1 - o.b0)*(j + 0.5)/nb]);
+    cells.sort((x, y)=>(y[0] + y[1]) - (x[0] + x[1]));
+    let s = "";
+    for (let k = 0; k < nz; k++){ const z0 = o.z0 + k*lh, z1 = z0 + lh - (nz > 1 && k < nz - 1 ? 1.5 : 0);
+      if (k > 0) s += solid({a0:o.a0, a1:o.a1, b0:o.b0, b1:o.b1, z0:z0 - 1.5, z1:z0}, [LD.wood, LD.woodDoor, LD.woodSide], "rgba(90,60,25,.45)");   // layer board
+      for (const [ac, bc] of cells) s += kind === "keg" ? cyl(ac, bc, R, z0, z1, c, [0.12, 0.5, 0.88]) + poly(ring(ac, bc, R*0.28, z1, 0, 360), c[2], E, .5)
+        : kind === "pail" ? cyl(ac, bc, R, z0, z1, c, [0.85]) + pl(ring(ac, bc, R*0.8, z1, 200, 340), "rgba(40,30,20,.55)", 1)
+        : cyl(ac, bc, R, z0, z1, c, [0.33, 0.66]) + poly(ring(ac, bc, R*0.86, z1, 0, 360), "none", "rgba(40,30,20,.45)", .6) + poly(ring(ac + R*0.45, bc - R*0.2, R*0.12, z1, 0, 360, 12), c[2], E, .4); }
+    return s;
+  };
+  // a horizontal cylinder lying along the length (coil): hull of both end circles, the door end face with its eye
+  const hull = ps=>{ const q = ps.slice().sort((x, y)=>x[0] - y[0] || x[1] - y[1]), cr = (o, a, b)=>(a[0] - o[0])*(b[1] - o[1]) - (a[1] - o[1])*(b[0] - o[0]), lo = [], up = [];
+    for (const p of q){ while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (const p of q.reverse()){ while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    return lo.slice(0, -1).concat(up.slice(0, -1)); };
+  const endDisc = (a, bc, zc, R, n = 32)=>{ const ps = []; for (let i = 0; i < n; i++){ const t = i/n*2*Math.PI; ps.push(P(a, bc + R*Math.cos(t), zc + R*100*Math.sin(t))); } return ps; };
+  const SHAPES = {
+    // IBC: tank in the row colour inside a steel cage, filler cap on top, outlet valve at the bottom of the door face
+    ibc:(o, c)=>{ const t = {a0:o.a0 + 0.035, a1:o.a1 - 0.035, b0:o.b0 + 0.035, b1:o.b1 - 0.035, z0:o.z0 + 2, z1:o.z1 - 5}, f = faces(t), rw = Math.max(1.5, Math.min(6, (t.b1 - t.b0)*sc*0.09));
+      const rnd = (ps, col)=>`<polygon points="${pts(ps)}" fill="${col}" stroke="${col}" stroke-width="${n1(rw)}" stroke-linejoin="round"/>`;
+      let s = rnd(f.door, c[1]) + rnd(f.side, c[2]) + rnd(f.top, c[0]);
+      const ac = (o.a0 + o.a1)/2, bc = (o.b0 + o.b1)/2, R = Math.min(o.a1 - o.a0, o.b1 - o.b0)*0.13;
+      s += cyl(ac, bc, R, t.z1, t.z1 + 4.5, [c[2], c[1], c[2]]);
+      // valve: a small block low on the door face
+      const vb = bc - 0.09; s += solid({a0:o.a0 - 0.02, a1:o.a0 + 0.04, b0:vb, b1:vb + 0.18, z0:o.z0 + 4, z1:o.z0 + 16}, ["#9A9A9A", "#6E6E6E", "#808080"], "#444");
+      // cage: bars on the three visible faces, a heavier frame on the edges
+      const steel = "#4E5358", bar = "#7C8288", F = faces(o);
+      const nb = Math.max(2, Math.round((o.b1 - o.b0)/0.30)), na = Math.max(2, Math.round((o.a1 - o.a0)/0.30)), nz = Math.max(2, Math.round((o.z1 - o.z0)/30));
+      for (let i = 1; i < nb; i++){ const b = o.b0 + (o.b1 - o.b0)*i/nb; s += line(P(o.a0, b, o.z0), P(o.a0, b, o.z1), bar, .8) + line(P(o.a0, b, o.z1), P(o.a1, b, o.z1), bar, .6); }
+      for (let i = 1; i < na; i++){ const a = o.a0 + (o.a1 - o.a0)*i/na; s += line(P(a, o.b0, o.z0), P(a, o.b0, o.z1), bar, .8) + line(P(a, o.b0, o.z1), P(a, o.b1, o.z1), bar, .6); }
+      for (let i = 1; i < nz; i++){ const z = o.z0 + (o.z1 - o.z0)*i/nz; s += line(P(o.a0, o.b1, z), P(o.a0, o.b0, z), bar, .8) + line(P(o.a0, o.b0, z), P(o.a1, o.b0, z), bar, .8); }
+      return s + poly(F.door, "none", steel, 1.4) + poly(F.side, "none", steel, 1.4) + poly(F.top, "none", steel, 1.4); },
+    // FIBC / big bag: a soft block with rounded edges and a bulging face, a filling spout and four lifting loops
+    fibc:(o0, c)=>{ const g = 0.035, o = {...o0, a0:o0.a0 + g, a1:o0.a1 - g, b0:o0.b0 + g, b1:o0.b1 - g, z1:o0.z1 - 2}, f = faces(o), rw = Math.max(2, Math.min(7, (o.b1 - o.b0)*sc*0.07)), bul = (o.b1 - o.b0)*0.035;
+      const rnd = (ps, col)=>`<polygon points="${pts(ps)}" fill="${col}" stroke="${col}" stroke-width="${n1(rw)}" stroke-linejoin="round"/>`;
+      const zm = (o.z0 + o.z1)/2, bm = (o.b0 + o.b1)/2, am = (o.a0 + o.a1)/2;
+      const door = [P(o.a0, o.b0, o.z0), P(o.a0 - bul, bm, o.z0 + 2), P(o.a0, o.b1, o.z0), P(o.a0 - bul*0.6, o.b1 + bul*0.3, zm), P(o.a0, o.b1, o.z1), P(o.a0 - bul*0.5, bm, o.z1), P(o.a0, o.b0, o.z1), P(o.a0 - bul*0.8, o.b0 - bul*0.4, zm)];
+      const side = [P(o.a0, o.b0, o.z0), P(am, o.b0 - bul, o.z0 + 2), P(o.a1, o.b0, o.z0), P(o.a1, o.b0 - bul*0.4, zm), P(o.a1, o.b0, o.z1), P(am, o.b0 - bul*0.5, o.z1), P(o.a0, o.b0, o.z1), P(o.a0 - bul*0.4, o.b0 - bul*0.8, zm)];
+      let s = rnd(side, c[2]) + rnd(door, c[1]) + rnd(f.top, c[0]) + poly(side, "none", "rgba(60,45,30,.35)", .6) + poly(door, "none", "rgba(60,45,30,.35)", .6);
+      s += line(P(o.a0 - bul*0.7, bm, o.z0 + 6), P(o.a0 - bul*0.5, bm, o.z1 - 4), "rgba(60,45,30,.25)", .7) + line(P(am, o.b0 - bul*0.8, o.z0 + 6), P(am, o.b0 - bul*0.5, o.z1 - 4), "rgba(60,45,30,.25)", .7);
+      s += cyl(am, bm, Math.min(o.a1 - o.a0, o.b1 - o.b0)*0.13, o.z1, o.z1 + 7, [c[0], c[1], c[2]]);
+      const ins = 0.09; for (const [a, b] of [[o.a1 - ins, o.b1 - ins], [o.a1 - ins, o.b0 + ins], [o.a0 + ins, o.b1 - ins], [o.a0 + ins, o.b0 + ins]]){
+        const p0 = P(a - 0.05, b + 0.05, o.z1), p1 = P(a + 0.05, b - 0.05, o.z1), top = P(a, b, o.z1 + 14);
+        s += `<path d="M${n1(p0[0])} ${n1(p0[1])} Q${n1(top[0])} ${n1(top[1] - 6)} ${n1(p1[0])} ${n1(p1[1])}" fill="none" stroke="${c[2]}" stroke-width="2.2" stroke-linecap="round"/><path d="M${n1(p0[0])} ${n1(p0[1])} Q${n1(top[0])} ${n1(top[1] - 6)} ${n1(p1[0])} ${n1(p1[1])}" fill="none" stroke="rgba(40,30,20,.45)" stroke-width=".6"/>`; }
+      return s; },
+    // a loose drum: one upright drum per unit, rolling hoops and a lid rim
+    drum:(o, c)=>cylGrid(o, c, Math.min(o.a1 - o.a0, o.b1 - o.b0) + 0.01, 999, "drum"),
+    // drums on a pallet: Ø 58.5 cm, ~88 cm high per layer
+    drumpal:(o, c)=>cylGrid(o, c, 0.585, 88, "drum"),
+    // kegs on a pallet: Ø 40 cm, ~60 cm high per layer, board between the layers
+    kegs:(o, c)=>cylGrid(o, c, 0.40, 60, "keg"),
+    // pails / jerrycans: Ø 30 cm, ~38 cm per layer
+    pails:(o, c)=>cylGrid(o, c, 0.30, 38, "pail"),
+    // bags / sacks on a pallet: layers of pillow-shaped sacks in a brick bond
+    bags:(o, c)=>{ let s = solid(o, [c[2], c[2], c[2]], "none"); const nz = Math.max(1, Math.round((o.z1 - o.z0)/14)), lh = (o.z1 - o.z0)/nz;
+      // a pillow: the edge points at 22 % and 78 %, joined by curves through the corners
+      const cell = (q, col)=>{ const m = (p, r, t)=>[p[0] + (r[0] - p[0])*t, p[1] + (r[1] - p[1])*t]; let d = "";
+        for (let i = 0; i < 4; i++){ const A = q[i], B = q[(i + 1) % 4], C = q[(i + 2) % 4], p1 = m(A, B, 0.22), p2 = m(A, B, 0.78), p3 = m(B, C, 0.22);
+          d += (i ? "L" : "M") + n1(p1[0]) + " " + n1(p1[1]) + "L" + n1(p2[0]) + " " + n1(p2[1]) + "Q" + n1(B[0]) + " " + n1(B[1]) + " " + n1(p3[0]) + " " + n1(p3[1]); }
+        return `<path d="${d}Z" fill="${col}" stroke="rgba(60,45,30,.55)" stroke-width=".7"/>`; };
+      for (let k = 0; k < nz; k++){ const z0 = o.z0 + k*lh + 0.4, z1 = o.z0 + (k + 1)*lh - 0.4, off = k % 2 ? 0.5 : 0;
+        const nb = Math.max(1, Math.round((o.b1 - o.b0)/0.5)), na = Math.max(1, Math.round((o.a1 - o.a0)/0.8));
+        for (let i = -1; i < nb; i++){ const b0 = o.b0 + (o.b1 - o.b0)*(i + off)/nb, b1 = b0 + (o.b1 - o.b0)/nb, x0 = Math.max(o.b0, b0) + 0.005, x1 = Math.min(o.b1, b1) - 0.005; if (x1 - x0 < 0.08) continue;
+          s += cell([P(o.a0, x1, z0), P(o.a0, x0, z0), P(o.a0, x0, z1), P(o.a0, x1, z1)], c[1]); }
+        for (let i = -1; i < na; i++){ const a0 = o.a0 + (o.a1 - o.a0)*(i + off)/na, a1 = a0 + (o.a1 - o.a0)/na, x0 = Math.max(o.a0, a0) + 0.005, x1 = Math.min(o.a1, a1) - 0.005; if (x1 - x0 < 0.08) continue;
+          s += cell([P(x0, o.b0, z0), P(x1, o.b0, z0), P(x1, o.b0, z1), P(x0, o.b0, z1)], c[2]); } }
+      const nb = Math.max(1, Math.round((o.b1 - o.b0)/0.5)), off = (nz - 1) % 2 ? 0.5 : 0;
+      for (let i = -1; i < nb; i++){ const b0 = o.b0 + (o.b1 - o.b0)*(i + off)/nb, b1 = b0 + (o.b1 - o.b0)/nb, x0 = Math.max(o.b0, b0) + 0.005, x1 = Math.min(o.b1, b1) - 0.005; if (x1 - x0 < 0.08) continue;
+        s += cell([P(o.a0 + 0.01, x0, o.z1), P(o.a1 - 0.01, x0, o.z1), P(o.a1 - 0.01, x1, o.z1), P(o.a0 + 0.01, x1, o.z1)], c[0]); }
+      return s; },
+    // crate / wooden case: planks and a frame
+    crate:(o, c)=>{ let s = solid(o, c, "rgba(90,60,25,.6)"); const pk = "rgba(90,60,25,.35)", nz = Math.max(2, Math.round((o.z1 - o.z0)/13));
+      for (let i = 1; i < nz; i++){ const z = o.z0 + (o.z1 - o.z0)*i/nz; s += line(P(o.a0, o.b0, z), P(o.a1, o.b0, z), pk, .6) + line(P(o.a0, o.b0, z), P(o.a0, o.b1, z), pk, .6); }
+      const fr = "rgba(90,60,25,.85)", e = 0.05, hz = 6;
+      for (const [x0, x1] of [[o.b0, o.b0 + e], [o.b1 - e, o.b1]]) s += poly([P(o.a0, x0, o.z0), P(o.a0, x1, o.z0), P(o.a0, x1, o.z1), P(o.a0, x0, o.z1)], c[1], fr, .7);
+      for (const [x0, x1] of [[o.a0, o.a0 + e], [o.a1 - e, o.a1]]) s += poly([P(x0, o.b0, o.z0), P(x1, o.b0, o.z0), P(x1, o.b0, o.z1), P(x0, o.b0, o.z1)], c[2], fr, .7);
+      s += poly([P(o.a0, o.b0, o.z1 - hz), P(o.a0, o.b1, o.z1 - hz), P(o.a0, o.b1, o.z1), P(o.a0, o.b0, o.z1)], c[1], fr, .7) + poly([P(o.a0, o.b0, o.z1 - hz), P(o.a1, o.b0, o.z1 - hz), P(o.a1, o.b0, o.z1), P(o.a0, o.b0, o.z1)], c[2], fr, .7);
+      return s; },
+    // bale: a pressed block with two straps
+    bale:(o, c)=>{ let s = solid(o, c, E); const st = "rgba(40,30,20,.6)";
+      for (const t of [0.28, 0.72]){ const a = o.a0 + (o.a1 - o.a0)*t; s += line(P(a, o.b0, o.z0), P(a, o.b0, o.z1), st, 1.3) + line(P(a, o.b0, o.z1), P(a, o.b1, o.z1), st, 1.3); }
+      for (const t of [0.28, 0.72]){ const b = o.b0 + (o.b1 - o.b0)*t; s += line(P(o.a0, b, o.z0), P(o.a0, b, o.z1), st, 1.3) + line(P(o.a0, b, o.z1), P(o.a1, b, o.z1), st, 1.3); }
+      return s; },
+    // roll / reel standing on its end: one cylinder over the footprint, the core on top
+    roll:(o, c)=>{ const R = Math.min(o.a1 - o.a0, o.b1 - o.b0)/2 - 0.005, ac = (o.a0 + o.a1)/2, bc = (o.b0 + o.b1)/2;
+      return cyl(ac, bc, R, o.z0, o.z1, c) + poly(ring(ac, bc, R*0.62, o.z1, 0, 360), "none", "rgba(40,30,20,.22)", .5) + poly(ring(ac, bc, R*0.2, o.z1, 0, 360), "#8A7A66", E, .5); },
+    // coil lying along the length, eye toward the doors
+    coil:(o, c)=>{ const zr = Math.min((o.z1 - o.z0)/2, (o.b1 - o.b0)*50) - 0.5, R = zr/100, bc = (o.b0 + o.b1)/2, zc = o.z0 + zr + 0.5;
+      const body = hull([...endDisc(o.a0, bc, zc, R), ...endDisc(o.a1, bc, zc, R)]);
+      return poly(body, c[2], E, .5) + poly(endDisc(o.a0, bc, zc, R), c[1], E, .6) + poly(endDisc(o.a0, bc, zc, R*0.62), "none", "rgba(40,30,20,.25)", .5) + poly(endDisc(o.a0, bc, zc, R*0.32), "#F4F4F4", E, .6); },
+  };
   const paint = o=>{
     if (o.kind === "pallet"){ const f = faces(o), gap = (o.a1 - o.a0)*0.2;
       // a slab with two fork openings on each visible side
-      let s = solid(o, [LD.wood, LD.woodDoor, LD.woodSide], "rgba(90,60,25,.35)");
+      let s = o.steel ? solid(o, ["#B9BDC1", "#8E9398", "#A3A8AD"], "#4E5358") : solid(o, [LD.wood, LD.woodDoor, LD.woodSide], "rgba(90,60,25,.35)");
       const zo = o.z0 + (o.z1 - o.z0)*0.12, zt = o.z0 + (o.z1 - o.z0)*0.72;
       for (const t of [0.14, 0.58]){ const a = o.a0 + (o.a1 - o.a0)*t, a2 = a + (o.a1 - o.a0)*0.28, b = o.b0 + (o.b1 - o.b0)*t, b2 = b + (o.b1 - o.b0)*0.28;
         s += poly([P(a,o.b0,zo),P(a2,o.b0,zo),P(a2,o.b0,zt),P(a,o.b0,zt)], "#6E5530") + poly([P(o.a0,b,zo),P(o.a0,b2,zo),P(o.a0,b2,zt),P(o.a0,b,zt)], "#7E6238"); }
       return s; }
-    if (o.kind === "cargo"){ const c = ldCol(o.id); return solid(o, c, "rgba(70,50,30,.45)") + (o.fl ? "" : grid(o, c)); }
+    if (o.kind === "cargo"){ const c = ldCol(o.id), f = SHAPES[o.shape]; if (f) return f(o, c);
+      return solid(o, c, "rgba(70,50,30,.45)") + (o.fl ? "" : grid(o, c)); }
+    if (o.kind === "sep") return solid(o, [LD.wood, LD.woodDoor, LD.woodSide], "rgba(90,60,25,.55)");
     if (o.kind === "bag"){ const f = faces(o), rw = Math.max(2.5, Math.min(7, (o.b1 - o.b0)*sc*0.45)), rnd = c=>`stroke="${c}" stroke-width="${n1(rw)}" stroke-linejoin="round"`;
       return `<polygon points="${pts(f.door)}" fill="${LD.bag}" ${rnd(LD.bag)}/><polygon points="${pts(f.side)}" fill="${LD.bagSide}" ${rnd(LD.bagSide)}/><polygon points="${pts(f.top)}" fill="${LD.bagTop}" ${rnd(LD.bagTop)}/>`; }
     if (o.kind === "face"){ const f = faces(o); return o.link ? solid(o, [LD.bandTop, LD.band, LD.bandSide]) : poly(f.top, LD.bandTop) + poly(f.door, LD.band, LD.bandSide, .6) + (o.label ? patchLabel(o) : ""); }
+    if (o.kind === "bulk"){ let t = solid(o, ["#5AA9E6", "#2F8FDB", "#1F6FB2"], "#1A1A1A");
+      if (o.ibeam){ const n = Math.max(2, Math.round((o.b1 - o.b0)/0.45)); for (let i = 0; i <= n; i++){ const b = o.b0 + 0.03 + (o.b1 - o.b0 - 0.06)*i/n;   // the I-beams behind the face sheet
+        t += line(P(o.a0, b, o.z0 + 2), P(o.a0, b, o.z1 - 2), "rgba(10,40,80,.55)", 1.4); } }
+      return t; }
+    if (o.kind === "corner") return solid(o, ["#C9A36A", "#A9824C", "#B8915A"], "rgba(80,55,25,.8)");
+    if (o.kind === "honey"){ let t = solid(o, ["#D9BC8C", "#C4A574", "#B99A68"], "rgba(110,80,40,.7)"); const hz = o.z1 - o.z0, n = Math.max(2, Math.round(hz/12));
+      for (let i = 1; i < n; i++){ const z = o.z0 + hz*i/n; t += line(P(o.a0, o.b0, z), P(o.a0, o.b1, z), "rgba(110,80,40,.45)", .6); }
+      const nb = Math.max(1, Math.round((o.a1 - o.a0)/0.15)); for (let i = 1; i < nb; i++){ const a = o.a0 + (o.a1 - o.a0)*i/nb; t += line(P(a, o.b0, o.z1), P(a, o.b1, o.z1), "rgba(110,80,40,.45)", .6); }
+      return t; }
     if (o.kind === "wpatch"){ const hz = o.z1 - o.z0, pan = [P(o.a0, o.b0, o.z0 - 3), P(o.a0, o.b1, o.z0 - 3), P(o.a0, o.b1, o.z1 + 3), P(o.a0, o.b0, o.z1 + 3)], bc = (o.b0 + o.b1)/2, c = P(o.a0, bc, (o.z0 + o.z1)/2), name = "PATCH";
       const fs = Math.max(5, Math.min(hz*zk*sc*0.42, (o.b1 - o.b0)*0.8*sc*0.86/(name.length*0.62)));
       return poly(pan, LD.patch, LD.bandSide, .6) + `<text transform="matrix(0.866,0.5,0,1,${n1(c[0])},${n1(c[1])})" x="0" y="${n1(fs*0.36)}" font-size="${n1(fs)}" font-weight="700" text-anchor="middle" style="fill:${LD.patchInk}">${name}</text>`; }
@@ -2079,8 +2280,9 @@ function compareDetails(){
     ${["fwd","rear","side"].map(d=>{ const x = C.status[d]; return `<tr><td>${dn[d]}</td><td>${x.none ? `<span class="n">Select a method</span>` : esc(x.name)}</td><td>${esc(x.by)}</td><td>${x.none ? `<span class="n">NOK</span>` : `<span class="${x.hold ? "y" : "n"}">${x.hold ? "OK" : "NOK"}</span>`}</td></tr>`; }).join("")}
     </tbody></table>
     <table class="mcmp" style="margin-top:12px"><thead><tr><th>Material per load</th><th>SKU</th><th>Quantity</th><th>For</th></tr></thead><tbody>
-    ${C.mat.length ? C.mat.map(m=>`<tr><td>${esc(m.what)}${m.note ? `<span class="sm">${esc(m.note)}</span>` : ""}</td><td>${esc(m.sku || "–")}</td><td>${m.q}</td><td>${esc(String(m.dir || "").split("/").map(d=>dn[d] || d).join(", "))}</td></tr>`).join("") : `<tr><td colspan="4">No securing material – the walls hold every direction</td></tr>`}
-    <tr><td><b>Installation time (estimate)</b></td><td colspan="3"><b>${esc(C.time)}</b></td></tr>
+    ${C.mat.length || faceMat(r).length ? C.mat.map(m=>`<tr><td>${esc(m.what)}${m.note ? `<span class="sm">${esc(m.note)}</span>` : ""}</td><td>${esc(m.sku || "–")}</td><td>${m.q}</td><td>${esc(String(m.dir || "").split("/").map(d=>dn[d] || d).join(", "))}</td></tr>`).join("")
+      + faceMat(r).map(([w, q, d])=>`<tr><td>${esc(w)}</td><td>–</td><td>${q}</td><td>${dn[d]}</td></tr>`).join("") : `<tr><td colspan="4">No securing material – the walls hold every direction</td></tr>`}
+    <tr><td><b>Installation time (estimate)</b></td><td colspan="3"><b>${esc(timeWithFace(r, C))}</b></td></tr>
     </tbody></table>
     ${panels}
     <p class="cmp-note">Required restraint per direction = m · g · (c − 0.75 · μ · c<sub>z</sub>), the highest over the route legs (EN 12195-1, CTU Code Annex 7). Lashing points: ${esc(M.points ? M.points.note : "–")}. The door end is always blocked, banded or lashed – the doors are never counted.</p></div>`);

@@ -6,7 +6,7 @@ const DATA = {
  "meta": {
   "schema": 2,
   "product": "StowWise",
-  "calculator": "1.3",
+  "calculator": "1.3.7",
   "dataVersion": "2026-12-06",
   "activeRuleSet": "CTU-2014",
   "note": "StowWise – cargo securement calculator. All reference data the engine uses; every table names its public source. Products are generic classes: enter the values from your own product's label or data sheet where they differ. 0.1 (6 Dec 2026): neutral version built from the v4.0 engine – CTU Code 2014 Annex 7, generic TY-GARD as the first securing method, method comparison table."
@@ -1774,6 +1774,21 @@ const DATA = {
  "install": {
   "note": "Estimated installation time in person-minutes per item, for one trained loader with the material at hand, from the Gardian timing table of 6 Dec 2026; no prices are kept anywhere in the calculator.",
   "items": [
+   [
+    "^I-BEAM bulkhead",
+    4,
+    "I-beam bulkhead, placed upright against the face before the band (two people)"
+   ],
+   [
+    "^Bulkhead",
+    3,
+    "bulkhead board or panel on the face, under the bands"
+   ],
+   [
+    "^Corner protector",
+    1,
+    "corner protector on an outer edge of the banded face"
+   ],
    [
     "^TY-GARD.*REVERSE",
     5,

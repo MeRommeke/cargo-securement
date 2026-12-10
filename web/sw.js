@@ -2,7 +2,7 @@
    Every file is cached on the first visit, so the calculator opens without a network.
    A new version is picked up in the background and used from the next start.
    Raise VERSION with every release (the build script does this from data/stowwise-data.js). */
-const VERSION = "cs-1.3.0";
+const VERSION = "cs-1.3.7";
 const FILES = [
   "./", "./index.html", "./manifest.webmanifest",
   "./js/ui.js", "./js/engine.js", "./data/stowwise-data.js",

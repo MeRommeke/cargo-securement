@@ -115,15 +115,28 @@ function floorPack(rows, ctu, opt){
     if (!units.length) continue;
     if (g.h > CH + e || Math.min(g.len, g.wid) > CW + e){ unplaced.push(...units); continue; }
     const tiersMax = g.stack ? Math.max(1, Math.min(tierCap, Math.floor((CH + e)/g.h))) : 1;
-    for (let i=0;i<units.length;){ let t = Math.min(tiersMax, units.length - i); if (t > 1){ if (dbl > 0) dbl--; else t = 1; } stacks.push({a:g.len, b:g.wid, st:units.slice(i, i+t)}); i += t; }
+    if (opt && opt.doubleCount != null){
+      for (let i=0;i<units.length;){ let t = Math.min(tiersMax, units.length - i); if (t > 1){ if (dbl > 0) dbl--; else t = 1; } stacks.push({a:g.len, b:g.wid, st:units.slice(i, i+t), part: t < tiersMax}); i += t; }
+    } else {
+      // floor loaded (10 Dec 2026): the units are spread evenly over the stacks the group needs, so no stack is more than one unit
+      // lower than the others – never a lone box or a half stack left over
+      const nSt = Math.ceil(units.length/tiersMax), base = Math.floor(units.length/nSt), extra = units.length - base*nSt;
+      for (let k = 0, i = 0; k < nSt; k++){ const t = base + (k < extra ? 1 : 0); stacks.push({a:g.len, b:g.wid, st:units.slice(i, i+t), part: t < tiersMax}); i += t; }
+    }
   }
   // custom pallets: the double stacks are the first stacks (front of the block), whatever group a single one came from
   // lowest stacks at the front wall, highest toward the doors (6 Dec 2026), within each drop (multi-drop order stays first)
   const sH = x => x.st.reduce((a,u)=>a+u.h,0), sD = x => Math.max(...x.st.map(u=>u.drop || 1)), byH = (p,q)=>(sD(q) - sD(p)) || (sH(p) - sH(q));
   if (opt && opt.doubleCount != null){ const d = stacks.filter(x=>x.st.length > 1).sort(byH), sgl = stacks.filter(x=>x.st.length === 1).sort(byH); stacks.length = 0; stacks.push(...d, ...sgl); }
-  else stacks.sort(byH);
+  else {
+    // floor loaded (10 Dec 2026): full stacks first, lowest at the front wall; a stack that is not full height (the remainder of
+    // a group) never goes to the front wall – it goes to the door end, where the last row is made flat or centred
+    const hFull = x => (x.part ? CH : 0) + sH(x);
+    stacks.sort((p,q)=>(sD(q) - sD(p)) || ((p.part?1:0) - (q.part?1:0)) || (hFull(p) - hFull(q)));
+  }
   const stackLoads = stacks.map(x=>x.st.reduce((a,u)=>a+u.wt,0));
-  const list = (opt && opt.stackOrder && opt.stackOrder.length === stacks.length) ? opt.stackOrder.map(i=>stacks[i]) : stacks;
+  let list = (opt && opt.stackOrder && opt.stackOrder.length === stacks.length) ? opt.stackOrder.map(i=>stacks[i]) : stacks;
+  if (!(opt && opt.doubleCount != null)) list = [...list.filter(x=>!x.part), ...list.filter(x=>x.part)];   // part stacks always at the door end
   // 2. skyline fill: each stack goes to the position closest to the closed end where it fits, turned the way that
   //    leaves no unusable sliver beside it, so every row is filled from side wall to side wall.
   const minDim = list.length ? Math.min(...list.map(x=>Math.min(x.a, x.b))) : 0;
@@ -166,7 +179,67 @@ function floorPack(rows, ctu, opt){
   }
   leftSt.forEach(x=>unplaced.push(...x.st));
   const wide = sky.filter(sg=>sg.y1 - sg.y0 >= minDim - e);
-  const fullEndCm = plan.length ? (wide.length ? Math.min(...wide.map(sg=>sg.x)) : Math.max(...sky.map(sg=>sg.x))) : 0;
+  let fullEndCm = plan.length ? (wide.length ? Math.min(...wide.map(sg=>sg.x)) : Math.max(...sky.map(sg=>sg.x))) : 0;
+  // Floor loaded – the door end (10 Dec 2026, same rule as for pallets): the end of the load must be flat for the TY-GARD. The stacks
+  // that stick out beyond the last row that is full from side wall to side wall are laid again as full rows across the width;
+  // what is left for an incomplete last row goes in the middle of the width, so the TY-GARD and TY-PATCH wrap it like a single pallet.
+  let tail = null;
+  if (!(opt && opt.doubleCount != null) && plan.length > 1){
+    const cut = plan.filter(p=>p.x + p.l > fullEndCm + e);
+    if (cut.length){
+      // the row start: the end of the last full row (the stacks that stick out are taken back from there)
+      let x0 = Math.max(0, ...plan.filter(p=>p.x + p.l <= fullEndCm + e).map(p=>p.x + p.l));
+      const keep = plan.filter(p=>p.x + p.l <= fullEndCm + e);
+      // the stacks that stick out are laid again in rows across the width: first-fit decreasing on the width each stack takes
+      // (each turned the way that fills the width best), so the rows are as full as the sizes allow; the fullest rows go first,
+      // the least full row last – that one is centred in the width when the patch can cover its face (as for a single pallet)
+      const items = cut.map(p=>{ const across = preferred(p), along = across === p.a ? p.b : p.a; return {st:p.st, across, along, h:p.st.reduce((a2,u)=>a2 + u.h, 0)}; });
+      items.sort((p,q)=>(q.across - p.across) || (q.h - p.h));
+      const rowsR = [];
+      for (const it of items){
+        const r = rowsR.find(r=>r.used + it.across <= CW + e && Math.abs(r.along - it.along) <= 10 + e);   // stacks of about the same length in one row
+        if (r){ r.items.push(it); r.used += it.across; r.along = Math.max(r.along, it.along); } else rowsR.push({items:[it], used:it.across, along:it.along});
+      }
+      rowsR.sort((p,q)=>q.used - p.used);
+      // an incomplete last row: first try to tuck its stacks into a void inside the block (beside a lane that ends short),
+      // so the door face stays flat
+      if (rowsR.length && rowsR[rowsR.length-1].used < CW - minDim + e){
+        const lastR = rowsR[rowsR.length-1], placed = [], occ = keep.map(p=>({x:p.x, y:p.y, l:p.l, w:p.w}));
+        const free = (x, y, l, w)=> x >= -e && y >= -e && x + l <= x0 + e && y + w <= CW + e && !occ.some(o=>x < o.x + o.l - e && o.x < x + l - e && y < o.y + o.w - e && o.y < y + w - e);
+        for (const it of lastR.items){
+          let spot = null;
+          const xs = [...new Set(occ.map(o=>o.x).concat(occ.map(o=>o.x + o.l)))].sort((a2,b2)=>a2 - b2);
+          for (const xx of xs){ const ys = [0, ...occ.map(o=>o.y + o.w), ...occ.map(o=>o.y - it.across)];
+            for (const yy of ys) if (free(xx, yy, it.along, it.across)){ spot = {x:xx, y:yy}; break; }
+            if (spot) break; }
+          if (!spot) break;
+          placed.push({it, spot}); occ.push({x:spot.x, y:spot.y, l:it.along, w:it.across});
+        }
+        if (placed.length === lastR.items.length){
+          rowsR.pop();
+          for (const {it, spot} of placed) keep.push({x:spot.x, y:spot.y, l:it.along, w:it.across, a:it.along, b:it.across, st:it.st});
+        }
+      }
+      const rowsOut = []; let x = x0, ok = true;
+      rowsR.forEach((row, ri)=>{
+        if (x + row.along > CL + e){ ok = false; return; }
+        const lastRow = ri === rowsR.length - 1, wrapIt = lastRow && row.used < CW - minDim + e && row.used < PATCH_LEN - e;
+        let y = wrapIt ? (CW - row.used)/2 : 0;
+        row.items.sort((p,q)=>q.h - p.h).forEach(it=>{ rowsOut.push({x, y, l:it.along, w:it.across, a:it.along, b:it.across, st:it.st, centred:wrapIt}); y += it.across; });
+        x += row.along;
+      });
+      if (ok){
+        plan.length = 0; plan.push(...keep, ...rowsOut);
+        const last = rowsOut.filter(p=>p.centred);
+        fullEndCm = last.length ? last[0].x : x;
+        if (last.length){
+          const xf = last[0].x;
+          tail = {xf, x1: xf + last[0].l, y0: Math.min(...last.map(p=>p.y)), y1: Math.max(...last.map(p=>p.y + p.w)), n: last.length,
+            h: Math.max(...last.map(p=>p.st.reduce((a2,u)=>a2 + u.h, 0)))};   // cm: bands above the last row cross the face of the last full row
+        }
+      }
+    }
+  }
   const row0 = plan.filter(p=>p.x < e).sort((p,q)=>p.y-q.y).map(p=>p.w);
   // fill the space above the stacks with units that did not fit on the floor
   const left = (opt && opt.doubleCount != null) ? unplaced.slice() : unplaced.filter(u => !topUp(u, plan));   // custom pallets: no topping-up at the rear, the double stacks are planned at the front
@@ -193,7 +266,7 @@ function floorPack(rows, ctu, opt){
     orient = {id:[...new Set(main.units.map(u=>u.id))].join("/"), width:CW, opts, chosen};
   }
   return {plan:out, unplaced, orient, groupNames:groups.map(g=>[...new Set(g.units.map(u=>u.id))].join("/")), stackLoads, doubles: stacks.filter(x=>x.st.length > 1).length,
-    fullEnd: fullEndCm/100, lanes: row0};
+    fullEnd: fullEndCm/100, lanes: row0, tail: tail ? {xf:tail.xf/100, x1:tail.x1/100, y0:tail.y0/100, y1:tail.y1/100, n:tail.n, h:tail.h} : null};
 }
 
 // blanks in the data input fall back to the CTU Code defaults; ctu, pallet, route and friction pair must be chosen
@@ -311,7 +384,8 @@ function computeCore(s0, opt){
   // band capacity = MSL = chosen fraction of the breaking strength per band
   const caps = BANDS.map(p=>({...p, msl:p.t*MSL_FACTOR}));
   TG_REV = REVS[REVS.length-1]; let revMsl = TG_REV.t*MSL_FACTOR;
-  const strip = STRIPS[String(s.striplen)] || STRIPS["366"], bulkhead = !!s.bulkhead;   // a bulkhead (plywood or I-beam) on the banded face, ticked on the Cargo tab
+  const strip = STRIPS[String(s.striplen)] || STRIPS["366"], isFibc = pal.key === "FIBC" || /^FIBC/.test(s.commodity || ""), bulkhead = !!s.bulkhead || FL || isFibc,
+    bulkType = isFibc || pal.key === "DRUM" ? "ibeam" : "board";   // floor loaded: always a bulkhead over the width of the cargo (10 Dec 2026)   // a bulkhead (plywood or I-beam) on the banded face, ticked on the Cargo tab
   let cfgSheet = null, maxFloor = null, layoutN = null, layoutLen = 0, plan = [];
   if (PK){
     plan = fp.plan;
@@ -471,7 +545,12 @@ function computeCore(s0, opt){
   // single pallet and across its door face, where the tails are joined with the patch. The angled tails hold with cos θ of their
   // tension, so the tier force on that face is divided by k = (cos θ1 + cos θ2)/2.
   const wrapOf = which => {
-    if (FL) return null;
+    let q, xf;
+    if (FL){
+      // floor loaded (10 Dec 2026): an incomplete last row is centred in the width and wrapped like a single pallet
+      const t = fp && fp.tail; if (!t || which === "upper") return null;
+      q = {x:t.xf + frontGap, l:t.x1 - t.xf, y:t.y0, w:t.y1 - t.y0, h:t.h, n:t.n}; xf = t.xf + frontGap;
+    } else {
     const items = plan.filter(p => which === "upper" ? !!p.upper : true);
     if (items.length < 3) return null;
     const byX = new Map(); for (const p of items){ const k = p.x.toFixed(3); if (!byX.has(k)) byX.set(k, []); byX.get(k).push(p); }
@@ -479,14 +558,15 @@ function computeCore(s0, opt){
     if (rs.length < 2) return null;
     const last = rs[rs.length-1], prev = rs[rs.length-2];
     if (last.length !== 1 || prev.length < 2) return null;
-    const q = last[0], xf = Math.max(...prev.map(p=>p.x + p.l));
+    q = last[0]; xf = Math.max(...prev.map(p=>p.x + p.l));
     if (q.x + 1e-6 < xf - 0.05) return null;
+    }
     const l = Math.max(1, (q.x + q.l - xf)*100), gL = Math.max(0, q.y*100), gR = Math.max(0, ctu.W*100 - (q.y + q.w)*100);
     const d1 = Math.hypot(l, gL), d2 = Math.hypot(l, gR), k = (l/d1 + l/d2)/2;
     const overlap = (strip.tail - setback - d1) + (strip.tail - setback - d2) - q.w*100;
     // the patch goes across the whole door face of the single pallet and laps round both corners onto the angled tails
     // (user drawing 6 Dec 2026): the tails must meet on the face, and the patch must be longer than the face is wide
-    return {tier:which, xf, x1:q.x + q.l, y0:q.y, y1:q.y + q.w, gapL:gL, gapR:gR, d1, d2, k, overlap, lap:(PATCH_LEN - q.w*100)/2, ok:overlap >= -1e-6 && PATCH_LEN > q.w*100,
+    return {tier:which, xf, x1:q.x + q.l, y0:q.y, y1:q.y + q.w, h:q.h != null ? q.h : null, n:q.n || 1, gapL:gL, gapR:gR, d1, d2, k, overlap, lap:(PATCH_LEN - q.w*100)/2, ok:overlap >= -1e-6 && PATCH_LEN > q.w*100,
       angle:Math.round(Math.max(Math.atan2(gL, l), Math.atan2(gR, l))*180/Math.PI)};
   };
   const wrapB = wrapOf("lower"), wrapU = FL ? null : wrapOf("upper"), kWB = wrapB ? wrapB.k : 1, kWU = wrapU ? wrapU.k : 1;
@@ -768,8 +848,12 @@ function computeCore(s0, opt){
       const bad = (L.blocks||[]).filter(b=>!b.adhOK);
       if (bad.length) ctuWarn.push(`${nm === "bottom" ? (FL ? "Cargo block" : "Bottom stack") : "Upper stack"}: ${bad.length === 1 ? "a block" : bad.length + " blocks"} only ${bad.map(b=>Math.round(b.depth*100)).join(" / ")} cm deep – the ${strip.adh} cm adhesive run of a ${strip.len} cm strip cannot be bonded beside the cargo ahead of the face. Make the tier deeper (at least ${strip.adh + setback} cm of cargo behind the band${setback ? `, including the ${setback} cm set-back` : ""}).`);
     }
+    if (isFibc && bottom.n) infos.push("FIBC / big bags: an I-beam bulkhead (122 × 249 cm) upright in the middle of the banded face of every tier, under the TY-GARD bands, so the band bears on the bulkhead and not on the soft bags.");
+    else if (pal.key === "DRUM" && bottom.n) infos.push("Loose drums: an I-beam bulkhead over the width of the drums on the door face, under the TY-GARD bands, so the band force is spread over every drum of the face row.");
+    else if (FL && bottom.n) infos.push("Floor-loaded cargo: a bulkhead (board) over the width of the cargo on the door face, under the TY-GARD bands, so the band force is spread over all the boxes of the face.");
     for (const L of [bottom, upper]) if (L.wrap && L.n){ const w = L.wrap, tn = L === upper ? "Upper stack" : "Bottom stack";
-      infos.push(`${tn} ends at the doors with one pallet: the TY-GARD wraps it – strips bonded beside the last full row, tails angled in (up to ${w.angle}°) around the single pallet, the patch across its face and round both corners; the angle leaves ${Math.round(w.k*100)} % of the band hold, taken into account.`);
+      if (FL) infos.push(`The last row at the doors cannot be made flat: its ${w.n} stack${w.n > 1 ? "s stand" : " stands"} in the middle of the width and the TY-GARD wraps ${w.n > 1 ? "them" : "it"} – strips bonded beside the last full row, tails angled in (up to ${w.angle}°), the patch across the face and round both corners${w.h ? `; bands above ${Math.round(w.h)} cm cross the face of the last full row` : ""}. The angle leaves ${Math.round(w.k*100)} % of the band hold, taken into account.`);
+      else infos.push(`${tn} ends at the doors with one pallet: the TY-GARD wraps it – strips bonded beside the last full row, tails angled in (up to ${w.angle}°) around the single pallet, the patch across its face and round both corners; the angle leaves ${Math.round(w.k*100)} % of the band hold, taken into account.`);
       if (!w.ok) ctuWarn.push(`${tn}: wrapping the single pallet at the doors, ${w.overlap < 0 ? `the two ${strip.tail} cm tails do not meet on its face (${Math.round(-w.overlap)} cm short)` : `the ${PATCH_LEN} cm patch is shorter than the ${Math.round((w.y1 - w.y0)*100)} cm face`} – load the last pallet in a full row.`); }
     if (stdBands && !overlapOK) ctuWarn.push(`${strip.len} cm strips in a ${(ctu.W*100).toFixed(0)} cm wide unit: the two ${strip.tail} cm tails overlap only ${Math.round(tailOverlap)} cm on the face, less than the ${PATCH_LEN} cm patch${strip.len === 305 ? " – choose 366 cm strips" : ""} (before any slack for the corners and the bulkhead).`);
     for (const rc of revCheck) if (!rc.ok) ctuWarn.push(`${TG_REV.name} on the ${rc.tier} tier, ${rc.where}: the block behind the face is only ${Math.round(rc.free)} cm deep, ${REV_FREE_WALL} cm is needed for each adhesive end bonded beside it. Make the block deeper (two pallet rows) or move the double stack one row less.`);
@@ -800,7 +884,7 @@ function computeCore(s0, opt){
     bottom, upper, caps, product, voidT, voidL, doorGap, fullEnd, bagRes, tipL, tipT, tipF, angles, appChecks, wallSurf:surf.label, wallCond:cond.label, appTemp:tC, wallFront, wallSide, totFs, tare, stacks,
     plan, bins, cog, split, bridgeOK, shift, shiftAuto, shiftSteps, lowerH, upperH, compare, productNote, blockCog, blockH, bandHeights, bandHeightsUpper, MSL_FACTOR, rowsX: FL ? null : [...new Set(plan.map(p=>p.x.toFixed(3)))].map(Number).sort((a,b)=>a-b), cfgSheet, maxFloor, layoutN, layoutLen, FL, CP, PK, cargoCbm, unitCbm, blockStart, groupNames: fp ? fp.groupNames : null, stackLoads: fp ? fp.stackLoads : null, fullEnd: fp ? fp.fullEnd : null, lanes: fp ? fp.lanes : null, orient: fp ? fp.orient : null,
     temp: s.temp, sIn: s, comChecks,
-    strip, stripLen: strip.len, adhLen: strip.adh, tailLen: strip.tail, bulkhead, tailOverlap, overlapOK, revCheck, revMsl, revProd: TG_REV, doorGapM, revBands, stdBands, kRear, setback };
+    strip, stripLen: strip.len, adhLen: strip.adh, tailLen: strip.tail, bulkhead, bulkType, isFibc, tailOverlap, overlapOK, revCheck, revMsl, revProd: TG_REV, doorGapM, revBands, stdBands, kRear, setback };
 }
 
 
@@ -1396,6 +1480,7 @@ function checkScore(r, voids = true){
   if (r.split.rear > .6) sc += 1 + (r.split.rear - .6)*10;
   if (!r.bridgeOK) sc += 1 + (Math.max(...r.bins.map(b=>b.load)) - RULESET.limits.lineLoadKgPerM)/RULESET.limits.lineLoadKgPerM;
   sc += r.warnings.length * 5;
+  if (r.FL) sc += (r.ctuWarn || []).length * 5 + (r.bottom && r.bottom.wrap ? (1 - r.bottom.wrap.k)*3 : 0);   // floor loaded: prefer a flat door face the bands can hold
   // floor loaded: keep the rows filled from side wall to side wall (voids above 15 cm only at the door end)
   if (voids && r.PK){ if (r.voidT > 0.15 + 1e-9) sc += 1 + (r.voidT - 0.15)*20; }
   return sc;
